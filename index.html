@@ -3,25 +3,59 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Breach Ops Mobile</title>
+  <title>Siege Mobile LAN</title>
   <link rel="stylesheet" href="style.css" />
+  <script src="https://unpkg.com"></script>
 </head>
 <body>
-  <div id="hud">
-    <span id="phase">PHASE: DRONE RECON</span>
-    <span id="status">HP: 100 | CHARGES: 2</span>
+  <!-- LOBBY & PARTY SCREEN -->
+  <div id="lobby">
+    <div class="lobby-card">
+      <h1>SIEGE MOBILE</h1>
+      <div id="rank-badge">RANK: COPPER V (1000 MMR)</div>
+
+      <input type="text" id="player-name" placeholder="Enter Callsign" maxlength="12" />
+
+      <div class="mode-row">
+        <button class="mode-btn active" data-mode="1v1">1v1</button>
+        <button class="mode-btn" data-mode="2v2">2v2</button>
+        <button class="mode-btn" data-mode="3v3">3v3</button>
+      </div>
+
+      <div class="party-actions">
+        <button id="btn-host" class="primary-btn">HOST PARTY</button>
+        <div class="join-box">
+          <input type="text" id="join-code" placeholder="4-LETTER CODE" maxlength="4" />
+          <button id="btn-join" class="secondary-btn">JOIN</button>
+        </div>
+      </div>
+
+      <div id="party-panel" class="hidden">
+        <div class="code-display">PARTY CODE: <span id="room-code">----</span></div>
+        <div id="player-list"></div>
+        <button id="btn-start" class="primary-btn hidden">START RANKED MATCH</button>
+        <p id="lobby-status">Waiting for players on school Wi-Fi...</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- IN-GAME HUD -->
+  <div id="hud" class="hidden">
+    <span id="hud-left">TEAM: ATK | HP: 100</span>
+    <span id="hud-center">1v1 RANKED</span>
+    <span id="hud-right">GADGET: 2 | ALIVE: 1v1</span>
   </div>
 
   <canvas id="gameCanvas"></canvas>
 
-  <!-- Mobile Touch Controls -->
-  <div id="controls">
+  <!-- MOBILE TOUCH CONTROLS -->
+  <div id="controls" class="hidden">
     <div id="joystick-zone">
       <div id="joystick-stick"></div>
     </div>
     <div id="action-buttons">
       <button id="btn-drone" class="action-btn">DRONE</button>
-      <button id="btn-breach" class="action-btn">BREACH</button>
+      <button id="btn-gadget" class="action-btn">BREACH</button>
       <button id="btn-fire" class="action-btn fire">FIRE</button>
     </div>
   </div>
