@@ -1,3 +1,15 @@
+function buildWeapon(name, isSecondary) {
+  if (name.includes("CSRX") || name.includes("OTs")) return { name, dmg: 95, mag: 5, reserve: 25, mode: "SEMI", rate: 750 };
+  if (name.includes("MK 14") || name.includes("417")) return { name, dmg: 60, mag: 20, reserve: 100, mode: "SEMI", rate: 220 };
+  if (name.includes("DP27") || name.includes("ALDA") || name.includes("T-95") || name.includes("G8A1")) return { name, dmg: 32, mag: 70, reserve: 210, mode: "AUTO", rate: 110 };
+  if (name.includes("VECTOR") || name.includes("SCORPION") || name.includes("P90")) return { name, dmg: 24, mag: 40, reserve: 160, mode: "AUTO", rate: 75 };
+  if (name.includes("MP5") || name.includes("MP7") || name.includes("UMP") || name.includes("MPX") || name.includes("9x19")) return { name, dmg: 29, mag: 30, reserve: 150, mode: "AUTO", rate: 95 };
+  if (name.includes("SMG") || name.includes("BEARING") || name.includes("C75") || name.includes("SPSMG9") || name.includes("GLOCK")) return { name, dmg: 25, mag: 22, reserve: 88, mode: "AUTO", rate: 80 };
+  if (name.includes("D-50") || name.includes(".44") || name.includes("BAILIFF")) return { name, dmg: 68, mag: 7, reserve: 35, mode: "SEMI", rate: 300 };
+  if (isSecondary) return { name, dmg: 42, mag: 15, reserve: 60, mode: "SEMI", rate: 180 };
+  return { name, dmg: 38, mag: 30, reserve: 150, mode: "AUTO", rate: 105 };
+}
+
 const FULL_ROSTER = [
   ["STRIKER","ATK","M4","5.7 USG","BREACH",0],["SLEDGE","ATK","L85A2","P226","HAMMER",0],
   ["THATCHER","ATK","AR33","P226","EMP",0],["ASH","ATK","R4-C","5.7 USG","BREACH ROUND",0],
@@ -41,26 +53,26 @@ const FULL_ROSTER = [
   ["NOOR","DEF","COMMANDO 9","1911","HORUS LANCE",950]
 ].map(([name, side, pri, sec, ability, cost]) => ({
   id: name.replace(/\s+/g, "_"), name, side, ability, cost,
-  primary: { name: pri, dmg: pri.includes("CSRX") || pri.includes("OTs") ? 90 : 34, mag: pri.includes("CSRX") ? 5 : 30 },
-  secondary: { name: sec, dmg: sec.includes("SMG") || sec.includes("BEARING") ? 26 : 45, mag: sec.includes("SMG") ? 20 : 12 }
+  primary: buildWeapon(pri, false),
+  secondary: buildWeapon(sec, true)
 }));
 
 let renown = parseInt(localStorage.getItem("siege_renown"), 10);
 if (isNaN(renown)) renown = 1000;
 let unlockedOps = JSON.parse(localStorage.getItem("siege_unlocked_ops") || '["STRIKER","SLEDGE","THATCHER","ASH","SENTRY","SMOKE","MUTE","DOC","JAGER"]');
 let inspectOpId = "ASH", matchOpId = "ASH", activeGunSlot = "primary", sideFilter = "ALL";
+let selectedScopeZoom = 1.0;
 
 function getOperatorById(id) { return FULL_ROSTER.find(o => o.id === id) || FULL_ROSTER.at(3); }
 function getEquippedWeapon(op) { return activeGunSlot === "secondary" ? op.secondary : op.primary; }
-
-document.getElementById("renown-badge").textContent = `RENOWN: ${renown}`;
 
 function renderStoreModal() {
   const op = getOperatorById(inspectOpId);
   const owned = unlockedOps.includes(op.id);
   document.getElementById("lo-name").textContent = `${op.name} [${op.side}]`;
   document.getElementById("lo-ability").textContent = op.ability;
-  document.getElementById("lo-weapons").textContent = `PRIMARY: ${op.primary.name} | SECONDARY: ${op.secondary.name}`;
+  document.getElementById("lo-weapons").textContent =
+    `PRI: ${op.primary.name} (${op.primary.dmg} DMG, ${op.primary.mode}) | SEC: ${op.secondary.name} (${op.secondary.dmg} DMG, ${op.secondary.mode})`;
   const uBtn = document.getElementById("btn-unlock-op");
   uBtn.classList.toggle("hidden", owned);
   if (!owned) uBtn.textContent = `UNLOCK ${op.name} (${op.cost} RENOWN)`;
@@ -78,17 +90,20 @@ function renderStoreModal() {
 
 function inspectStoreOp(id) { inspectOpId = id; renderStoreModal(); }
 
-document.getElementById("btn-open-ops").addEventListener("click", () => { document.getElementById("ops-modal").classList.remove("hidden"); renderStoreModal(); });
-document.getElementById("btn-close-ops").addEventListener("click", () => { document.getElementById("ops-modal").classList.add("hidden"); });
-document.getElementById("btn-unlock-op").addEventListener("click", () => {
-  const op = getOperatorById(inspectOpId);
-  if (renown < op.cost) return alert(`Need ${op.cost} Renown!`);
-  renown -= op.cost; unlockedOps.push(op.id);
-  localStorage.setItem("siege_renown", renown); localStorage.setItem("siege_unlocked_ops", JSON.stringify(unlockedOps));
+window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("renown-badge").textContent = `RENOWN: ${renown}`;
-  renderStoreModal();
+  document.getElementById("btn-open-ops").addEventListener("click", () => { document.getElementById("ops-modal").classList.remove("hidden"); renderStoreModal(); });
+  document.getElementById("btn-close-ops").addEventListener("click", () => { document.getElementById("ops-modal").classList.add("hidden"); });
+  document.getElementById("btn-unlock-op").addEventListener("click", () => {
+    const op = getOperatorById(inspectOpId);
+    if (renown < op.cost) return alert(`Need ${op.cost} Renown!`);
+    renown -= op.cost; unlockedOps.push(op.id);
+    localStorage.setItem("siege_renown", renown); localStorage.setItem("siege_unlocked_ops", JSON.stringify(unlockedOps));
+    document.getElementById("renown-badge").textContent = `RENOWN: ${renown}`;
+    renderStoreModal();
+  });
+  document.querySelectorAll(".filter-btn").forEach(btn => btn.addEventListener("click", () => {
+    document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active"); sideFilter = btn.dataset.side; renderStoreModal();
+  }));
 });
-document.querySelectorAll(".filter-btn").forEach(btn => btn.addEventListener("click", () => {
-  document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
-  btn.classList.add("active"); sideFilter = btn.dataset.side; renderStoreModal();
-}));
