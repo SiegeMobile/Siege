@@ -50,7 +50,7 @@ function hostRoom(modeLabel, friendly) {
 
   peer.on("open", (id) => {
     myId = id;
-    partyPlayers = { [myId]: { id: myId, name: getCallsign(), team: "ATK", slot: 0, opId: getSelectedOperator().id, vote: myMapVote, isBot: false } };
+    partyPlayers = { [myId]: { id: myId, name: getCallsign(), team: "ATK", slot: 0, opId: "ASH", vote: myMapVote, isBot: false } };
     document.getElementById("party-panel").classList.remove("hidden");
     document.getElementById("lobby-mode-tag").textContent = modeLabel;
     document.getElementById("room-code").textContent = code;
@@ -70,11 +70,13 @@ function hostRoom(modeLabel, friendly) {
 
 document.getElementById("btn-bots").addEventListener("click", () => {
   selectedMode = "VS BOTS"; isFriendly = true; isHost = true; myId = "PLAYER_LOCAL";
+  const mySide = Math.random() < 0.5 ? "ATK" : "DEF";
+  const botSide = mySide === "ATK" ? "DEF" : "ATK";
   partyPlayers = {
-    [myId]: { id: myId, name: getCallsign(), team: "ATK", slot: 0, opId: getSelectedOperator().id, vote: myMapVote, isBot: false },
-    "BOT_1": { id: "BOT_1", name: "BOT-JAGER", team: "DEF", slot: 0, opId: "JAGER", vote: myMapVote, isBot: true }
+    [myId]: { id: myId, name: getCallsign(), team: mySide, slot: 0, opId: mySide === "ATK" ? "ASH" : "JAGER", vote: myMapVote, isBot: false },
+    "BOT_1": { id: "BOT_1", name: `BOT-${botSide}`, team: botSide, slot: 0, opId: botSide === "ATK" ? "ASH" : "JAGER", vote: myMapVote, isBot: true }
   };
-  launchMatchNow();
+  enterPrepPhase();
 });
 
 document.getElementById("btn-1v1-ranked").addEventListener("click", () => hostRoom("1v1 RANKED", false));
@@ -95,13 +97,16 @@ document.getElementById("btn-join").addEventListener("click", () => {
     hostConn.on("open", () => {
       document.getElementById("party-panel").classList.remove("hidden");
       document.getElementById("room-code").textContent = code;
-      hostConn.send({ type: "join", name: getCallsign(), opId: getSelectedOperator().id, vote: myMapVote });
+      hostConn.send({ type: "join", name: getCallsign(), vote: myMapVote });
     });
     hostConn.on("data", (data) => {
       if (data.type === "full") alert("Party is full!");
       else if (data.type === "lobby") {
         partyPlayers = data.players; selectedMode = data.mode; isFriendly = data.friendly;
         document.getElementById("lobby-mode-tag").textContent = selectedMode; renderPartyList();
+      } else if (data.type === "prep") {
+        partyPlayers = data.players;
+        openPrepScreen(data.map);
       } else if (data.type === "start") startMatch3DClient(data.state);
       else if (data.type === "state") { gameState = data.state; updateHUD3D(); }
       else if (data.type === "destroyWall") removeWallMesh(data.r, data.c);
@@ -118,15 +123,16 @@ function broadcastLobby() {
 function renderPartyList() {
   updateVoteCounts();
   const entries = Object.values(partyPlayers);
-  document.getElementById("player-list").innerHTML = entries.map(p => `<div>[${p.team}] <strong>${p.name}</strong> (${p.opId})</div>`).join("");
+  document.getElementById("player-list").innerHTML = entries.map(p => `<div>[${p.team}] <strong>${p.name}</strong></div>`).join("");
   document.getElementById("lobby-status").textContent = `${entries.length} / ${getMaxPlayers()} Ready (${selectedMode})`;
 }
 
 function fillEmptySlotsWithBots() {
-  const max = getMaxPlayers(), botOps = ["ASH", "JAGER", "THERMITE", "DOC", "VIGIL"];
-  let idx = 0;
+  const max = getMaxPlayers();
   while (Object.keys(partyPlayers).length < max) {
-    const count = Object.keys(partyPlayers).length, opId = botOps[idx++ % botOps.length];
-    partyPlayers["BOT_" + count] = { id: "BOT_" + count, name: `BOT-${opId}`, team: count % 2 === 0 ? "ATK" : "DEF", slot: Math.floor(count / 2), opId, vote: myMapVote, isBot: true };
+    const count = Object.keys(partyPlayers).length;
+    const team = count % 2 === 0 ? "ATK" : "DEF";
+    const opId = team === "ATK" ? "ASH" : "JAGER";
+    partyPlayers["BOT_" + count] = { id: "BOT_" + count, name: `BOT-${opId}`, team, slot: Math.floor(count / 2), opId, vote: myMapVote, isBot: true };
   }
 }
