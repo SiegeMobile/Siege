@@ -5,6 +5,7 @@ var dronePos = { x: 6, z: 6, active: false };
 var bombSpotted = false;
 
 function build3DMap(mapName) {
+  initSiegeTextures();
   loadMapGrid(mapName);
   const container = document.getElementById("game3d");
   container.innerHTML = "";
@@ -13,6 +14,7 @@ function build3DMap(mapName) {
   fbCanvas.height = window.innerHeight;
   container.appendChild(fbCanvas);
   fbCtx = fbCanvas.getContext("2d");
+  fbCtx.imageSmoothingEnabled = false;
 }
 
 function setWallTile(r, c, val) {
@@ -31,13 +33,14 @@ function renderFallback3D(me, allPlayers) {
   if (fbCanvas.width !== window.innerWidth || fbCanvas.height !== window.innerHeight) {
     fbCanvas.width = window.innerWidth;
     fbCanvas.height = window.innerHeight;
+    fbCtx.imageSmoothingEnabled = false;
   }
 
   const w = fbCanvas.width, h = fbCanvas.height;
   const viewOrigin = dronePos.active ? dronePos : me;
   const eyeH = dronePos.active ? 0.35 : 0.5;
 
-  // Shaded Ceiling & Floor
+  // Ceiling & Floor
   const ceilGrad = fbCtx.createLinearGradient(0, 0, 0, h * eyeH);
   ceilGrad.addColorStop(0, "#020617");
   ceilGrad.addColorStop(1, "#1e293b");
@@ -52,52 +55,60 @@ function renderFallback3D(me, allPlayers) {
 
   const zoom = (isADS && !dronePos.active) ? (selectedScopeZoom || 1.5) : 1.0;
   const fov = (Math.PI / 2.4) / zoom;
-  const rays = 240, sliceW = w / rays;
+  const rays = 320, sliceW = w / rays;
   const zBuffer = new Array(rays);
 
   for (let i = 0; i < rays; i++) {
     const rayAng = yaw + fov / 2 - (i / rays) * fov;
     const dx = -Math.sin(rayAng), dz = -Math.cos(rayAng);
-    let dist = 0, hit = 0, hitX = 0, hitZ = 0;
+    let dist = 0, hits = [];
 
-    while (dist < 55) {
+    // Multi-layer raycast so you can see behind wooden barricades (t===2) and low cover (t===3,4)
+    while (dist < 50) {
       dist += 0.14;
-      hitX = viewOrigin.x + dx * dist;
-      hitZ = viewOrigin.z + dz * dist;
-      const c = Math.floor(hitX / TILE_3D);
-      const r = Math.floor(hitZ / TILE_3D);
-      if (!LEVEL_GRID[r]) { hit = 1; break; }
+      const hx = viewOrigin.x + dx * dist;
+      const hz = viewOrigin.z + dz * dist;
+      const c = Math.floor(hx / TILE_3D);
+      const r = Math.floor(hz / TILE_3D);
+      if (!LEVEL_GRID[r]) { hits.push({ t: 1, dist, hx, hz }); break; }
       const t = LEVEL_GRID[r][c];
-      if (t === 1 || t === 2 || t === 3 || t === 4) {
-        hit = t;
-        // Drone spots the Bomb Objective!
+      if (t === 1) { hits.push({ t, dist, hx, hz }); break; }
+      if (t === 2 || t === 3 || t === 4) {
         if (t === 4 && dronePos.active && !bombSpotted && dist < 18) {
           bombSpotted = true;
           renown += 50;
           localStorage.setItem("siege_renown", renown);
         }
-        break;
+        const last = hits.at(-1);
+        if (!last || last.t !== t) hits.push({ t, dist, hx, hz });
       }
     }
 
-    const perpDist = Math.max(0.35, dist * Math.cos(rayAng - yaw));
-    zBuffer[i] = perpDist;
+    zBuffer[i] = hits.length > 0 ? hits.at(0).dist * Math.cos(rayAng - yaw) : 50;
 
-    const uX = (hitX % TILE_3D) / TILE_3D;
-    const uZ = (hitZ % TILE_3D) / TILE_3D;
-    const isNS = Math.min(uX, 1 - uX) < Math.min(uZ, 1 - uZ);
-    const wallU = isNS ? uZ : uX;
-    const sideShade = isNS ? 0.82 : 1.0;
-    const distShade = Math.max(0.22, 1 - perpDist / 48);
+    // Draw back-to-front so rooms behind barricades are visible under the door gap!
+    for (let k = hits.length - 1; k >= 0; k--) {
+      const seg = hits[k];
+      const perpDist = Math.max(0.35, seg.dist * Math.cos(rayAng - yaw));
+      const uX = (seg.hx % TILE_3D) / TILE_3D;
+      const uZ = (seg.hz % TILE_3D) / TILE_3D;
+      const isNS = Math.min(uX, 1 - uX) < Math.min(uZ, 1 - uZ);
+      const wallU = isNS ? uZ : uX;
+      const texX = Math.min(63, Math.floor(wallU * 64));
+      const wallH = Math.min(h * 1.6, (h * 2.4) / perpDist);
+      const topY = h * eyeH - wallH / 2;
 
-    const fullH = Math.min(h * 1.5, (h * 2.4) / perpDist);
-    const drawH = (hit === 3 || hit === 4) ? fullH * 0.45 : fullH;
-    const drawY = (hit === 3 || hit === 4) ? (h * eyeH + fullH * 0.05) : (h * eyeH - drawH / 2);
-
-    drawTexturedSlice(fbCtx, i * sliceW, drawY, sliceW, drawH, hit, wallU, sideShade, distShade);
+      const tex = TEX_CACHE[seg.t];
+      if (tex) {
+        fbCtx.drawImage(tex, texX, 0, 1, 64, i * sliceW, topY, sliceW + 1, wallH);
+      }
+      const shade = Math.min(0.75, (perpDist / 52) + (isNS ? 0.14 : 0));
+      fbCtx.fillStyle = `rgba(9, 13, 22, ${shade})`;
+      fbCtx.fillRect(i * sliceW, topY, sliceW + 1, wallH);
+    }
   }
 
-  // Render 3D Operators
+  // 3D Tactical Operator Models
   const others = allPlayers
     .filter(p => p.id !== myId && p.hp > 0)
     .map(p => ({ p, dist: Math.hypot(p.x - viewOrigin.x, p.z - viewOrigin.z) }))
@@ -113,10 +124,10 @@ function renderFallback3D(me, allPlayers) {
     if (Math.abs(diff) < fov * 0.6) {
       const screenX = (0.5 - diff / fov) * w;
       const rayIdx = Math.floor((screenX / w) * rays);
-      if (rayIdx >= 0 && rayIdx < rays && dist < zBuffer[rayIdx]) {
+      if (rayIdx >= 0 && rayIdx < rays && dist < zBuffer[rayIdx] + 1.5) {
         const spriteH = Math.min(h * 0.85, (h * 1.8) / Math.max(0.5, dist));
         const spriteW = spriteH * 0.46;
-        const topY = (h * eyeH - spriteH / 2);
+        const topY = h * eyeH - spriteH / 2;
 
         fbCtx.fillStyle = "#1e293b";
         fbCtx.fillRect(screenX - spriteW * 0.35, topY + spriteH * 0.55, spriteW * 0.3, spriteH * 0.45);
