@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Siege Mobile 3D</title>
-  <link rel="stylesheet" href="style.css?v=7" />
+  <link rel="stylesheet" href="style.css?v=8" />
   <script src="https://unpkg.com"></script>
   <script src="https://cloudflare.com"></script>
 </head>
@@ -20,14 +20,7 @@
 
       <input type="text" id="player-name" placeholder="Enter Callsign" maxlength="12" />
 
-      <!-- EQUIPPED OPERATOR SUMMARY + SEPARATE MENU BUTTON -->
-      <div class="equipped-banner">
-        <div>
-          <div class="eq-title" id="eq-op-name">ASH [ATK]</div>
-          <div class="eq-sub" id="eq-op-guns">R4-C / 5.7 USG • BREACH ROUND</div>
-        </div>
-        <button id="btn-open-ops" class="btn-cyan">OPERATORS (78)</button>
-      </div>
+      <button id="btn-open-ops" class="btn-cyan full-btn">UNLOCK & VIEW ALL 78 OPERATORS</button>
 
       <!-- MAP VOTING -->
       <div class="section-label">VOTE MAP</div>
@@ -58,39 +51,51 @@
           <span id="lobby-mode-tag">1v1 RANKED</span> | CODE: <span id="room-code">----</span>
         </div>
         <div id="player-list"></div>
-        <button id="btn-start" class="btn-orange hidden">DEPLOY TO 3D MATCH</button>
+        <button id="btn-start" class="btn-orange hidden">ENTER MATCH</button>
         <p id="lobby-status">Waiting for players on school Wi-Fi...</p>
       </div>
     </div>
   </div>
 
-  <!-- SEPARATE FULL-SCREEN OPERATORS & GUN LOADOUT MENU -->
+  <!-- IN-MATCH PRE-ROUND PHASE (CHOOSE SITE/SPAWN + SIDE OPERATOR) -->
+  <div id="prep-phase" class="hidden">
+    <div class="prep-card">
+      <div class="prep-top">
+        <span id="prep-team-badge">ATTACKER</span>
+        <span id="prep-map-badge">OREGON</span>
+      </div>
+
+      <div class="section-label" id="prep-loc-label">1. SELECT SPAWN LOCATION</div>
+      <div id="prep-loc-grid" class="loc-grid"></div>
+
+      <div class="section-label" id="prep-op-label">2. SELECT ATTACKER & GUNS</div>
+      <div class="prep-guns">
+        <button id="prep-pri" class="gun-tab active">PRIMARY</button>
+        <button id="prep-sec" class="gun-tab">SECONDARY</button>
+      </div>
+      <div id="prep-op-grid" class="prep-op-grid"></div>
+
+      <button id="btn-confirm-deploy" class="btn-orange">CONFIRM & DEPLOY</button>
+    </div>
+  </div>
+
+  <!-- LOBBY OPERATOR UNLOCK STORE MODAL -->
   <div id="ops-modal" class="hidden">
     <div class="ops-container">
       <div class="ops-header">
-        <h2>ALL OPERATORS (78)</h2>
+        <h2>OPERATORS (78)</h2>
         <button id="btn-close-ops" class="btn-red-sm">BACK</button>
       </div>
-
       <div class="filter-row">
         <button class="filter-btn active" data-side="ALL">ALL</button>
         <button class="filter-btn" data-side="ATK">ATTACKERS</button>
         <button class="filter-btn" data-side="DEF">DEFENDERS</button>
       </div>
-
-      <!-- SELECTED OPERATOR LOADOUT & GUN SWITCHER -->
       <div id="loadout-box">
-        <div class="lo-top">
-          <strong id="lo-name">ASH</strong>
-          <span id="lo-ability">BREACH ROUND</span>
-        </div>
-        <div class="lo-guns">
-          <button id="btn-pick-pri" class="gun-tab active">PRIMARY: R4-C</button>
-          <button id="btn-pick-sec" class="gun-tab">SECONDARY: 5.7 USG</button>
-        </div>
+        <div class="lo-top"><strong id="lo-name">ASH</strong><span id="lo-ability">BREACH ROUND</span></div>
+        <div class="lo-sub" id="lo-weapons">PRIMARY: R4-C | SECONDARY: 5.7 USG</div>
         <button id="btn-unlock-op" class="btn-orange hidden">UNLOCK OPERATOR</button>
       </div>
-
       <div id="all-ops-grid" class="all-ops-grid"></div>
     </div>
   </div>
@@ -110,7 +115,7 @@
 
   <div id="game3d"></div>
 
-  <!-- MOBILE CONTROLS WITH LIVE GUN SWAP -->
+  <!-- MOBILE CONTROLS -->
   <div id="controls" class="hidden">
     <div id="joystick-zone"><div id="joystick-stick"></div></div>
     <div id="look-zone">DRAG TO AIM</div>
@@ -122,10 +127,10 @@
     </div>
   </div>
 
-  <script src="operators.js?v=7"></script>
-  <script src="maps3d.js?v=7"></script>
-  <script src="engine3d.js?v=7"></script>
-  <script src="network.js?v=7"></script>
-  <script src="game3d.js?v=7"></script>
+  <script src="operators.js?v=8"></script>
+  <script src="maps3d.js?v=8"></script>
+  <script src="engine3d.js?v=8"></script>
+  <script src="network.js?v=8"></script>
+  <script src="game3d.js?v=8"></script>
 </body>
 </html>
