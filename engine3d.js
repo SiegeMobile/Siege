@@ -1,84 +1,113 @@
-let scene, camera, renderer;
-let wallMeshes = {}, playerMeshes = {};
+let fbCanvas = null, fbCtx = null;
 let joyVec = { x: 0, z: 0 }, yaw = 0, lastTouchX = null;
 let myAmmo = 30, myReserve = 150, abilityReady = true, isADS = false;
 
-function initThree() {
-  scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0b1120);
-  scene.fog = new THREE.Fog(0x0b1120, 12, 55);
-
-  camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 100);
-  renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setSize(window.innerWidth, window.innerHeight);
-
+function build3DMap(mapName) {
+  loadMapGrid(mapName);
   const container = document.getElementById("game3d");
   container.innerHTML = "";
-  container.appendChild(renderer.domElement);
-
-  scene.add(new THREE.HemisphereLight(0xe2e8f0, 0x1e293b, 1.1));
-  const dir = new THREE.DirectionalLight(0xffffff, 0.7);
-  dir.position.set(20, 40, 20);
-  scene.add(dir);
-}
-
-function build3DMap(mapName) {
-  initThree();
-  loadMapGrid(mapName);
-  wallMeshes = {};
-  playerMeshes = {};
-
-  const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(100, 100),
-    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 })
-  );
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.set(32, 0, 16);
-  scene.add(floor);
-
-  const wallGeo = new THREE.BoxGeometry(TILE_3D, 3.6, TILE_3D);
-  const coverGeo = new THREE.BoxGeometry(TILE_3D * 0.85, 1.3, TILE_3D * 0.85);
-
-  for (let r = 0; r < LEVEL_GRID.length; r++) {
-    for (let c = 0; c < LEVEL_GRID[r].length; c++) {
-      const t = LEVEL_GRID[r][c];
-      const x = c * TILE_3D + TILE_3D / 2, z = r * TILE_3D + TILE_3D / 2;
-
-      if (t === 1 || t === 2) {
-        const mesh = new THREE.Mesh(wallGeo, new THREE.MeshStandardMaterial({ color: t === 1 ? 0x475569 : 0xb45309 }));
-        mesh.position.set(x, 1.8, z);
-        scene.add(mesh);
-        wallMeshes[`${r}_${c}`] = mesh;
-      } else if (t === 3) {
-        const mesh = new THREE.Mesh(coverGeo, new THREE.MeshStandardMaterial({ color: 0x334155 }));
-        mesh.position.set(x, 0.65, z);
-        scene.add(mesh);
-      } else if (t === 4) {
-        const bomb = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.8, 0.8, 1.6, 12),
-          new THREE.MeshStandardMaterial({ color: 0xeab308, emissive: 0x713f12 })
-        );
-        bomb.position.set(x, 0.8, z);
-        scene.add(bomb);
-      }
-    }
-  }
+  fbCanvas = document.createElement("canvas");
+  fbCanvas.width = window.innerWidth;
+  fbCanvas.height = window.innerHeight;
+  container.appendChild(fbCanvas);
+  fbCtx = fbCanvas.getContext("2d");
 }
 
 function removeWallMesh(r, c) {
   if (LEVEL_GRID[r]) LEVEL_GRID[r][c] = 0;
-  const key = `${r}_${c}`;
-  if (wallMeshes[key]) { scene.remove(wallMeshes[key]); delete wallMeshes[key]; }
 }
 
 function setADSState(active) {
   isADS = active;
-  if (camera) {
-    camera.fov = isADS ? (75 / (selectedScopeZoom || 1.5)) : 75;
-    camera.updateProjectionMatrix();
-  }
   document.getElementById("weapon-model").classList.toggle("ads", isADS);
   document.getElementById("scope-overlay").classList.toggle("hidden", !isADS || selectedScopeZoom <= 1.0);
+}
+
+function renderFallback3D(me, allPlayers) {
+  if (!fbCtx || !fbCanvas) return;
+  if (fbCanvas.width !== window.innerWidth || fbCanvas.height !== window.innerHeight) {
+    fbCanvas.width = window.innerWidth;
+    fbCanvas.height = window.innerHeight;
+  }
+
+  const w = fbCanvas.width, h = fbCanvas.height;
+  // Ceiling & Floor
+  fbCtx.fillStyle = "#0b1120";
+  fbCtx.fillRect(0, 0, w, h / 2);
+  fbCtx.fillStyle = "#1e293b";
+  fbCtx.fillRect(0, h / 2, w, h / 2);
+
+  const zoom = isADS ? (selectedScopeZoom || 1.5) : 1.0;
+  const fov = (Math.PI / 2.4) / zoom;
+  const rays = 160, sliceW = w / rays;
+  const zBuffer = new Array(rays);
+
+  // 3D Raycast Walls, Breachable Wood Walls, Cover & Bomb Sites
+  for (let i = 0; i < rays; i++) {
+    const rayAng = yaw + fov / 2 - (i / rays) * fov;
+    const dx = -Math.sin(rayAng), dz = -Math.cos(rayAng);
+    let dist = 0, hit = 0;
+
+    while (dist < 55) {
+      dist += 0.2;
+      const c = Math.floor((me.x + dx * dist) / TILE_3D);
+      const r = Math.floor((me.z + dz * dist) / TILE_3D);
+      if (!LEVEL_GRID[r]) { hit = 1; break; }
+      const t = LEVEL_GRID[r][c];
+      if (t === 1 || t === 2 || t === 3 || t === 4) { hit = t; break; }
+    }
+
+    const perpDist = Math.max(0.35, dist * Math.cos(rayAng - yaw));
+    zBuffer[i] = perpDist;
+
+    const fullH = Math.min(h * 1.5, (h * 2.4) / perpDist);
+    const drawH = (hit === 3 || hit === 4) ? fullH * 0.45 : fullH;
+    const drawY = (hit === 3 || hit === 4) ? (h / 2 + fullH * 0.05) : (h - drawH) / 2;
+
+    if (hit === 1) fbCtx.fillStyle = "#475569";      // Reinforced Concrete Wall
+    else if (hit === 2) fbCtx.fillStyle = "#b45309"; // Soft Breachable Wood Wall
+    else if (hit === 3) fbCtx.fillStyle = "#334155"; // Tactical Cover Crate
+    else if (hit === 4) fbCtx.fillStyle = "#eab308"; // Gold Bomb Objective
+    else fbCtx.fillStyle = "#1e293b";
+
+    fbCtx.fillRect(i * sliceW, drawY, sliceW + 1, drawH);
+  }
+
+  // Render 3D Teammates & Enemies Sorted by Distance
+  const others = allPlayers
+    .filter(p => p.id !== myId && p.hp > 0)
+    .map(p => ({ p, dist: Math.hypot(p.x - me.x, p.z - me.z) }))
+    .sort((a, b) => b.dist - a.dist);
+
+  others.forEach(({ p, dist }) => {
+    const vx = p.x - me.x, vz = p.z - me.z;
+    const targetAng = Math.atan2(-vx, -vz);
+    let diff = targetAng - yaw;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+
+    if (Math.abs(diff) < fov * 0.6) {
+      const screenX = (0.5 - diff / fov) * w;
+      const rayIdx = Math.floor((screenX / w) * rays);
+      if (rayIdx >= 0 && rayIdx < rays && dist < zBuffer[rayIdx]) {
+        const spriteH = Math.min(h * 0.85, (h * 1.8) / Math.max(0.5, dist));
+        const spriteW = spriteH * 0.48;
+        const topY = (h - spriteH) / 2;
+
+        // Body
+        fbCtx.fillStyle = p.team === "ATK" ? "#38bdf8" : "#f97316";
+        fbCtx.fillRect(screenX - spriteW / 2, topY + spriteH * 0.2, spriteW, spriteH * 0.8);
+        // Helmet
+        fbCtx.fillStyle = "#0f172a";
+        fbCtx.fillRect(screenX - spriteW * 0.3, topY, spriteW * 0.6, spriteH * 0.22);
+        // Callsign & HP Tag
+        fbCtx.fillStyle = "#ffffff";
+        fbCtx.font = "bold 12px sans-serif";
+        fbCtx.textAlign = "center";
+        fbCtx.fillText(`${p.name} (${p.hp})`, screenX, topY - 6);
+      }
+    }
+  });
 }
 
 window.addEventListener("DOMContentLoaded", () => {
