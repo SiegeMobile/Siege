@@ -1,5 +1,9 @@
 let chosenMatchMap = "OREGON", chosenLocIdx = 0;
 
+window.onerror = function(msg, url, line) {
+  alert("Game Error: " + msg + " (Line " + line + ")");
+};
+
 function enterPrepPhase() {
   fillEmptySlotsWithBots();
   if (roundNum === 1) {
@@ -82,7 +86,7 @@ function pickPrepOp(id, side) {
 }
 
 function confirmDeployNow() {
-  const pick = { opId: matchOpId, locIdx: chosenLocIdx, ready: true };
+  const pick = { opId: matchOpId, locIdx: chosenLocIdx || 0, ready: true };
   if (isHost) {
     if (!partyPlayers[myId]) {
       partyPlayers[myId] = { id: myId, name: "PLAYER", team: "ATK", slot: 0, isBot: false };
@@ -99,19 +103,24 @@ function confirmDeployNow() {
 }
 
 function checkAllDeployed() {
-  if (!Object.values(partyPlayers).every(p => p.ready)) return;
+  const playersArr = Object.values(partyPlayers);
+  if (!playersArr.every(p => p.ready)) return;
+
   const mapObj = getMapData(chosenMatchMap);
-  const defPlayer = Object.values(partyPlayers).find(p => p.team === "DEF");
-  const bombSite = mapObj.defSites[defPlayer ? defPlayer.locIdx : 0] || mapObj.defSites.at(0);
+  const defPlayer = playersArr.find(p => p.team === "DEF");
+  const defIdx = (defPlayer && typeof defPlayer.locIdx === "number") ? defPlayer.locIdx : 0;
+  const bombSite = mapObj.defSites.at(defIdx) || mapObj.defSites.at(0);
 
   gameState = { started: true, map: chosenMatchMap, players: {}, bullets: [] };
-  Object.values(partyPlayers).forEach(p => {
-    const sp = p.team === "ATK" ? (mapObj.atkSpawns[p.locIdx] || mapObj.atkSpawns.at(0)) : bombSite;
+  playersArr.forEach(p => {
+    const atkIdx = typeof p.locIdx === "number" ? p.locIdx : 0;
+    const sp = p.team === "ATK" ? (mapObj.atkSpawns.at(atkIdx) || mapObj.atkSpawns.at(0)) : bombSite;
     gameState.players[p.id] = {
       id: p.id, name: p.name, team: p.team, opId: p.opId, isBot: !!p.isBot,
       x: sp.x + ((p.slot || 0) * 2), z: sp.z, yaw: p.team === "ATK" ? -Math.PI / 2 : Math.PI / 2, hp: 100, cooldown: 40
     };
   });
+
   Object.values(clientConns).forEach(c => c.send({ type: "start", state: gameState }));
   startMatch3DClient(gameState);
 }
@@ -119,6 +128,14 @@ function checkAllDeployed() {
 window.addEventListener("DOMContentLoaded", () => {
   const startBtn = document.getElementById("btn-start");
   if (startBtn) startBtn.addEventListener("click", () => { if (isHost) enterPrepPhase(); });
+
+  const deployBtn = document.getElementById("btn-confirm-deploy");
+  if (deployBtn) {
+    deployBtn.addEventListener("touchend", (e) => {
+      e.preventDefault();
+      confirmDeployNow();
+    });
+  }
 
   document.getElementById("prep-pri").addEventListener("click", () => {
     activeGunSlot = "primary";
