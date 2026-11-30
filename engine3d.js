@@ -42,12 +42,10 @@ function build3DMap(mapName) {
   for (let r = 0; r < LEVEL_GRID.length; r++) {
     for (let c = 0; c < LEVEL_GRID[r].length; c++) {
       const t = LEVEL_GRID[r][c];
-      const x = c * TILE_3D + TILE_3D / 2;
-      const z = r * TILE_3D + TILE_3D / 2;
+      const x = c * TILE_3D + TILE_3D / 2, z = r * TILE_3D + TILE_3D / 2;
 
       if (t === 1 || t === 2) {
-        const mat = new THREE.MeshStandardMaterial({ color: t === 1 ? 0x475569 : 0xb45309 });
-        const mesh = new THREE.Mesh(wallGeo, mat);
+        const mesh = new THREE.Mesh(wallGeo, new THREE.MeshStandardMaterial({ color: t === 1 ? 0x475569 : 0xb45309 }));
         mesh.position.set(x, 1.8, z);
         scene.add(mesh);
         wallMeshes[`${r}_${c}`] = mesh;
@@ -70,13 +68,9 @@ function build3DMap(mapName) {
 function removeWallMesh(r, c) {
   if (LEVEL_GRID[r]) LEVEL_GRID[r][c] = 0;
   const key = `${r}_${c}`;
-  if (wallMeshes[key]) {
-    scene.remove(wallMeshes[key]);
-    delete wallMeshes[key];
-  }
+  if (wallMeshes[key]) { scene.remove(wallMeshes[key]); delete wallMeshes[key]; }
 }
 
-// Left Thumb Move Joystick
 const joyZone = document.getElementById("joystick-zone");
 const joyStick = document.getElementById("joystick-stick");
 joyZone.addEventListener("touchmove", (e) => {
@@ -84,24 +78,16 @@ joyZone.addEventListener("touchmove", (e) => {
   const rect = joyZone.getBoundingClientRect();
   const t = e.touches.item(0);
   if (!t) return;
-  let dx = t.clientX - (rect.left + rect.width / 2);
-  let dy = t.clientY - (rect.top + rect.height / 2);
+  let dx = t.clientX - (rect.left + rect.width / 2), dy = t.clientY - (rect.top + rect.height / 2);
   const d = Math.hypot(dx, dy);
   if (d > 40) { dx = (dx / d) * 40; dy = (dy / d) * 40; }
   joyStick.style.transform = `translate(${dx}px, ${dy}px)`;
   joyVec = { x: dx / 40, z: dy / 40 };
 });
-joyZone.addEventListener("touchend", () => {
-  joyStick.style.transform = "translate(0px,0px)";
-  joyVec = { x: 0, z: 0 };
-});
+joyZone.addEventListener("touchend", () => { joyStick.style.transform = "translate(0px,0px)"; joyVec = { x: 0, z: 0 }; });
 
-// Right Thumb Look Drag
 const lookZone = document.getElementById("look-zone");
-lookZone.addEventListener("touchstart", (e) => {
-  const t = e.changedTouches.item(0);
-  if (t) lastTouchX = t.clientX;
-});
+lookZone.addEventListener("touchstart", (e) => { const t = e.changedTouches.item(0); if (t) lastTouchX = t.clientX; });
 lookZone.addEventListener("touchmove", (e) => {
   e.preventDefault();
   const t = e.changedTouches.item(0);
