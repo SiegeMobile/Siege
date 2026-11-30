@@ -8,23 +8,176 @@
 }
 
 body {
-  background-color: #111418;
-  color: #e6edf3;
+  background: #0d1117;
+  color: #f0f6fc;
   font-family: system-ui, -apple-system, sans-serif;
   overflow: hidden;
+  height: 100vh;
   display: flex;
   flex-direction: column;
-  height: 100vh;
 }
 
+.hidden {
+  display: none !important;
+}
+
+/* LOBBY */
+#lobby {
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(circle at top, #1e293b, #090d16);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+  padding: 16px;
+}
+
+.lobby-card {
+  background: rgba(22, 27, 34, 0.95);
+  border: 2px solid #30363d;
+  border-radius: 14px;
+  padding: 24px;
+  width: 100%;
+  max-width: 420px;
+  text-align: center;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+}
+
+.lobby-card h1 {
+  letter-spacing: 3px;
+  font-size: 26px;
+  margin-bottom: 8px;
+  color: #38bdf8;
+}
+
+#rank-badge {
+  background: #1f2937;
+  border: 1px solid #f59e0b;
+  color: #fbbf24;
+  font-weight: 800;
+  font-size: 13px;
+  padding: 6px 12px;
+  border-radius: 20px;
+  display: inline-block;
+  margin-bottom: 16px;
+}
+
+input {
+  width: 100%;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid #30363d;
+  background: #0d1117;
+  color: #fff;
+  font-size: 15px;
+  text-align: center;
+  margin-bottom: 12px;
+  touch-action: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.mode-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.mode-btn {
+  flex: 1;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid #30363d;
+  background: #161b22;
+  color: #8b949e;
+  font-weight: 800;
+  font-size: 15px;
+}
+
+.mode-btn.active {
+  background: #0284c7;
+  color: #fff;
+  border-color: #38bdf8;
+}
+
+.party-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.join-box {
+  display: flex;
+  gap: 8px;
+}
+
+.join-box input {
+  margin-bottom: 0;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  font-weight: bold;
+}
+
+.primary-btn, .secondary-btn {
+  padding: 12px 18px;
+  border-radius: 8px;
+  border: none;
+  font-weight: 800;
+  font-size: 14px;
+  color: #fff;
+}
+
+.primary-btn {
+  background: #ea580c;
+}
+
+.secondary-btn {
+  background: #2563eb;
+}
+
+#party-panel {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid #30363d;
+}
+
+.code-display {
+  font-size: 18px;
+  font-weight: 800;
+  margin-bottom: 10px;
+}
+
+.code-display span {
+  color: #4ade80;
+  letter-spacing: 3px;
+}
+
+#player-list {
+  background: #0d1117;
+  border-radius: 8px;
+  padding: 10px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  text-align: left;
+  line-height: 1.6;
+}
+
+#lobby-status {
+  font-size: 12px;
+  color: #8b949e;
+  margin-top: 8px;
+}
+
+/* HUD & CANVAS */
 #hud {
   display: flex;
   justify-content: space-between;
-  padding: 10px 16px;
-  background: #1b2028;
-  font-weight: 700;
-  font-size: 14px;
-  border-bottom: 2px solid #2d3540;
+  padding: 10px 14px;
+  background: #161b22;
+  border-bottom: 2px solid #30363d;
+  font-size: 13px;
+  font-weight: 800;
   z-index: 10;
 }
 
@@ -35,20 +188,22 @@ body {
   display: block;
 }
 
+/* MOBILE CONTROLS */
 #controls {
   position: fixed;
-  bottom: 20px;
-  left: 20px;
-  right: 20px;
+  bottom: 22px;
+  left: 22px;
+  right: 22px;
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
   pointer-events: none;
+  z-index: 20;
 }
 
 #joystick-zone {
-  width: 120px;
-  height: 120px;
+  width: 124px;
+  height: 124px;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.08);
   border: 2px solid rgba(255, 255, 255, 0.25);
@@ -57,13 +212,13 @@ body {
 }
 
 #joystick-stick {
-  width: 50px;
-  height: 50px;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
-  background: rgba(56, 189, 248, 0.7);
+  background: rgba(56, 189, 248, 0.75);
   position: absolute;
-  top: 33px;
-  left: 33px;
+  top: 34px;
+  left: 34px;
 }
 
 #action-buttons {
@@ -73,20 +228,20 @@ body {
 }
 
 .action-btn {
-  width: 64px;
-  height: 64px;
+  width: 66px;
+  height: 66px;
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.3);
-  background: rgba(30, 41, 59, 0.85);
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  background: rgba(30, 41, 59, 0.88);
   color: #fff;
-  font-weight: bold;
+  font-weight: 800;
   font-size: 11px;
 }
 
 .action-btn.fire {
-  width: 76px;
-  height: 76px;
-  background: rgba(239, 68, 68, 0.8);
+  width: 78px;
+  height: 78px;
+  background: rgba(220, 38, 38, 0.85);
   border-color: #fca5a5;
 }
 
