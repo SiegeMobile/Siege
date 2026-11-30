@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Siege Mobile 3D</title>
-  <link rel="stylesheet" href="style.css?v=16" />
+  <link rel="stylesheet" href="style.css?v=20" />
   <script src="https://unpkg.com"></script>
 </head>
 <body>
@@ -20,7 +20,6 @@
       <input type="text" id="player-name" placeholder="Enter Callsign" maxlength="12" />
       <button id="btn-open-ops" class="btn-cyan full-btn">UNLOCK & VIEW ALL 78 OPERATORS</button>
 
-      <!-- MAP VOTING -->
       <div class="section-label">VOTE MAP</div>
       <div class="vote-row">
         <button class="vote-btn active" data-map="OREGON">OREGON <span id="v-OREGON">0</span></button>
@@ -28,7 +27,6 @@
         <button class="vote-btn" data-map="BORDER">BORDER <span id="v-BORDER">0</span></button>
       </div>
 
-      <!-- TEAM SIZE SELECTOR -->
       <div class="section-label">TEAM SIZE (NO PARTY NEEDED FOR BOTS)</div>
       <div class="size-row">
         <button class="size-btn active" data-size="1">1v1</button>
@@ -36,7 +34,6 @@
         <button class="size-btn" data-size="3">3v3</button>
       </div>
 
-      <!-- GAME MODES -->
       <div class="mode-grid">
         <button id="btn-bots" class="btn-green">PLAY VS BOTS (BO3)</button>
         <button id="btn-ranked" class="btn-orange">RANKED (BO3)</button>
@@ -44,7 +41,6 @@
         <button id="btn-friendly" class="btn-purple">CUSTOM FRIENDLY</button>
       </div>
 
-      <!-- FRIENDLY CUSTOM SETTINGS -->
       <div id="friendly-opts" class="friendly-box hidden">
         <span>ROUNDS:</span>
         <button class="bo-btn" data-bo="1">BO1</button>
@@ -53,13 +49,11 @@
         <button class="bo-btn" data-bo="7">BO7</button>
       </div>
 
-      <!-- JOIN PARTY CODE -->
       <div class="join-section">
         <input type="text" id="join-code" placeholder="ENTER 4-LETTER CODE" maxlength="4" />
         <button id="btn-join" class="btn-join">JOIN</button>
       </div>
 
-      <!-- ACTIVE PARTY ROSTER -->
       <div id="party-panel" class="hidden">
         <div class="code-display">
           <span id="lobby-mode-tag">RANKED</span> | CODE: <span id="room-code">----</span>
@@ -71,7 +65,7 @@
     </div>
   </div>
 
-  <!-- IN-MATCH PRE-ROUND PREP PHASE -->
+  <!-- PRE-ROUND LOADOUT & SPAWN SELECTION -->
   <div id="prep-phase" class="hidden">
     <div class="prep-card">
       <div class="prep-top">
@@ -101,7 +95,7 @@
     </div>
   </div>
 
-  <!-- LOBBY OPERATOR UNLOCK STORE MODAL -->
+  <!-- OPERATORS STORE MODAL -->
   <div id="ops-modal" class="hidden">
     <div class="ops-container">
       <div class="ops-header">
@@ -125,18 +119,12 @@
   <!-- 3D FIRST-PERSON HUD -->
   <div id="hud" class="hidden">
     <span id="hud-left">ASH | HP: 100</span>
-    <span id="hud-center">RD 1 | ATK 0 - 0 DEF</span>
+    <span id="hud-center">PREP PHASE: 30s | FIND BOMB</span>
     <span id="hud-right">R4-C [AUTO] | 30 / 150</span>
   </div>
 
   <div id="scope-overlay" class="hidden"></div>
   <div id="crosshair" class="hidden">+</div>
-  <div id="weapon-model" class="hidden">
-    <div id="gun-scope"></div>
-    <div id="gun-barrel"></div>
-    <div id="gun-body"></div>
-  </div>
-
   <div id="game3d"></div>
 
   <!-- MOBILE CONTROLS -->
@@ -152,12 +140,12 @@
     </div>
   </div>
 
-  <script src="operators.js?v=16"></script>
-  <script src="maps3d.js?v=16"></script>
-  <script src="hud3d.js?v=16"></script>
-  <script src="engine3d.js?v=16"></script>
-  <script src="network.js?v=16"></script>
-  <script src="prep.js?v=16"></script>
-  <script src="game3d.js?v=16"></script>
+  <script src="operators.js?v=20"></script>
+  <script src="maps3d.js?v=20"></script>
+  <script src="hud3d.js?v=20"></script>
+  <script src="engine3d.js?v=20"></script>
+  <script src="network.js?v=20"></script>
+  <script src="prep.js?v=20"></script>
+  <script src="game3d.js?v=20"></script>
 </body>
 </html>
