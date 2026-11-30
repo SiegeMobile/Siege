@@ -53,14 +53,14 @@ function step3D() {
       const dSpeed = 0.22;
       const nx = dronePos.x + (-Math.sin(yaw) * forward + Math.cos(yaw) * strafe) * dSpeed;
       const nz = dronePos.z + (-Math.cos(yaw) * forward - Math.sin(yaw) * strafe) * dSpeed;
-      if (!isBlocked3D(nx, dronePos.z)) dronePos.x = nx;
-      if (!isBlocked3D(dronePos.x, nz)) dronePos.z = nz;
+      if (!isBlocked3D(nx, dronePos.z, true)) dronePos.x = nx;
+      if (!isBlocked3D(dronePos.x, nz, true)) dronePos.z = nz;
     } else {
       const speed = (me.opId === "VIGIL" ? 0.16 : 0.12) * (isADS ? 0.65 : 1.0);
       const nx = me.x + (-Math.sin(yaw) * forward + Math.cos(yaw) * strafe) * speed;
       const nz = me.z + (-Math.cos(yaw) * forward - Math.sin(yaw) * strafe) * speed;
-      if (!isBlocked3D(nx, me.z)) me.x = nx;
-      if (!isBlocked3D(me.x, nz)) me.z = nz;
+      if (!isBlocked3D(nx, me.z, false)) me.x = nx;
+      if (!isBlocked3D(me.x, nz, false)) me.z = nz;
       me.yaw = yaw;
       if (!isHost && hostConn) hostConn.send({ type: "input", x: me.x, z: me.z, yaw, fire: false, ability: false });
     }
@@ -93,8 +93,8 @@ function step3D() {
         p.yaw = ang;
         if (dist > 8) {
           const bx = p.x - Math.sin(ang) * 0.08, bz = p.z - Math.cos(ang) * 0.08;
-          if (!isBlocked3D(bx, p.z)) p.x = bx;
-          if (!isBlocked3D(p.x, bz)) p.z = bz;
+          if (!isBlocked3D(bx, p.z, false)) p.x = bx;
+          if (!isBlocked3D(p.x, bz, false)) p.z = bz;
         }
         if (dist < 24 && p.cooldown <= 0) { hostFireBullet(p, 22); p.cooldown = 55; }
       });
@@ -102,7 +102,7 @@ function step3D() {
       for (let i = gameState.bullets.length - 1; i >= 0; i--) {
         const b = gameState.bullets[i];
         b.x += b.vx; b.z += b.vz;
-        if (isBlocked3D(b.x, b.z)) { gameState.bullets.splice(i, 1); continue; }
+        if (isBlocked3D(b.x, b.z, false)) { gameState.bullets.splice(i, 1); continue; }
         for (const p of all) {
           if (p.hp > 0 && p.team !== b.team && Math.hypot(b.x - p.x, b.z - p.z) < 1.1) {
             p.hp = Math.max(0, p.hp - b.dmg);
