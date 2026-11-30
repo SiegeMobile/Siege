@@ -1,28 +1,11 @@
-function launchMatchNow() {
-  fillEmptySlotsWithBots();
-  const chosenMap = updateVoteCounts();
-  gameState = { started: true, map: chosenMap, players: {}, bullets: [] };
-
-  Object.values(partyPlayers).forEach(p => {
-    const sp = SPAWNS_3D[p.team][p.slot] || SPAWNS_3D[p.team].at(0);
-    gameState.players[p.id] = {
-      id: p.id, name: p.name, team: p.team, opId: p.opId, isBot: !!p.isBot,
-      x: sp.x, z: sp.z, yaw: p.team === "ATK" ? -Math.PI / 2 : Math.PI / 2, hp: 100, cooldown: 40
-    };
-  });
-
-  Object.values(clientConns).forEach(c => c.send({ type: "start", state: gameState }));
-  startMatch3DClient(gameState);
-}
-
-document.getElementById("btn-start").addEventListener("click", () => { if (isHost) launchMatchNow(); });
-
 function handleHostData(peerId, data, team, slot) {
   if (data.type === "join") {
-    partyPlayers[peerId] = { id: peerId, name: data.name, team, slot, opId: data.opId || "ASH", vote: data.vote || "OREGON", isBot: false };
+    partyPlayers[peerId] = { id: peerId, name: data.name, team, slot, opId: team === "ATK" ? "ASH" : "JAGER", vote: data.vote || "OREGON", isBot: false };
     broadcastLobby();
   } else if (data.type === "vote" && partyPlayers[peerId]) {
     partyPlayers[peerId].vote = data.map; broadcastLobby();
+  } else if (data.type === "deployPick" && partyPlayers[peerId]) {
+    Object.assign(partyPlayers[peerId], data); checkAllDeployed();
   } else if (data.type === "input" && gameState.started) {
     const p = gameState.players[peerId];
     if (p && p.hp > 0) {
@@ -36,22 +19,23 @@ function handleHostData(peerId, data, team, slot) {
 function startMatch3DClient(state) {
   gameState = state;
   build3DMap(state.map);
-  const me = gameState.players[myId], gun = getEquippedWeapon(getSelectedOperator());
+  const me = gameState.players[myId], gun = getEquippedWeapon(getOperatorById(matchOpId));
   yaw = me.yaw; myAmmo = gun.mag; abilityReady = true;
 
-  document.getElementById("weapon-model").classList.toggle("pistol", activeGunSlot === "secondary");
+  document.getElementById("prep-phase").classList.add("hidden");
   document.getElementById("lobby").classList.add("hidden");
   document.getElementById("hud").classList.remove("hidden");
   document.getElementById("crosshair").classList.remove("hidden");
   document.getElementById("weapon-model").classList.remove("hidden");
   document.getElementById("controls").classList.remove("hidden");
+  document.getElementById("weapon-model").classList.toggle("pistol", activeGunSlot === "secondary");
   updateHUD3D();
 }
 
 document.getElementById("btn-swap").addEventListener("touchstart", (e) => {
   e.preventDefault();
   activeGunSlot = activeGunSlot === "primary" ? "secondary" : "primary";
-  myAmmo = getEquippedWeapon(getSelectedOperator()).mag;
+  myAmmo = getEquippedWeapon(getOperatorById(matchOpId)).mag;
   document.getElementById("weapon-model").classList.toggle("pistol", activeGunSlot === "secondary");
   updateHUD3D();
 });
@@ -61,13 +45,12 @@ document.getElementById("btn-fire").addEventListener("touchstart", (e) => {
   if (!gameState.started || myAmmo <= 0) return;
   myAmmo--;
   const wm = document.getElementById("weapon-model");
-  wm.style.transform = "translateY(12px)";
-  setTimeout(() => { wm.style.transform = "translateY(0px)"; }, 80);
-  sendPlayerSync(true, false, getEquippedWeapon(getSelectedOperator()).dmg);
+  wm.style.transform = "translateY(12px)"; setTimeout(() => { wm.style.transform = "translateY(0px)"; }, 80);
+  sendPlayerSync(true, false, getEquippedWeapon(getOperatorById(matchOpId)).dmg);
   updateHUD3D();
 });
 
-document.getElementById("btn-reload").addEventListener("touchstart", (e) => { e.preventDefault(); myAmmo = getEquippedWeapon(getSelectedOperator()).mag; updateHUD3D(); });
+document.getElementById("btn-reload").addEventListener("touchstart", (e) => { e.preventDefault(); myAmmo = getEquippedWeapon(getOperatorById(matchOpId)).mag; updateHUD3D(); });
 document.getElementById("btn-ability").addEventListener("touchstart", (e) => { e.preventDefault(); if (abilityReady) { abilityReady = false; sendPlayerSync(false, true, 0); updateHUD3D(); } });
 
 function sendPlayerSync(fire, ability, dmg) {
@@ -93,7 +76,7 @@ function hostUseAbility(p) {
 function updateHUD3D() {
   const me = gameState.players[myId];
   if (!me) return;
-  const op = getSelectedOperator(), gun = getEquippedWeapon(op);
+  const op = getOperatorById(matchOpId), gun = getEquippedWeapon(op);
   document.getElementById("hud-left").textContent = `${op.name} | HP: ${me.hp}`;
   document.getElementById("hud-center").textContent = `${gameState.map} - ${selectedMode}`;
   document.getElementById("hud-right").textContent = `${gun.name}: ${myAmmo} | ${abilityReady ? "GADGET READY" : "USED"}`;
