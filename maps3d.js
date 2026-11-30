@@ -1,6 +1,4 @@
-const TILE_3D = 4; // 4 meters per grid tile
-
-// 0: Floor | 1: Concrete Wall | 2: Soft Wood Breach Wall | 3: Tactical Cover Crate | 4: Bomb Site
+const TILE_3D = 4;
 const MAPS_3D = {
   OREGON: [
     "1111111111111111",
@@ -43,8 +41,7 @@ function loadMapGrid(mapName) {
 loadMapGrid("OREGON");
 
 function isBlocked3D(x, z) {
-  const c = Math.floor(x / TILE_3D);
-  const r = Math.floor(z / TILE_3D);
+  const c = Math.floor(x / TILE_3D), r = Math.floor(z / TILE_3D);
   if (!LEVEL_GRID[r]) return true;
   const t = LEVEL_GRID[r][c];
   return t === 1 || t === 2 || t === 3;
