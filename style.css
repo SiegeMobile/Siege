@@ -14,10 +14,8 @@ body { background: #090d16; color: #f8fafc; font-family: system-ui, -apple-syste
 
 input { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #334155; background: #020617; color: #fff; font-size: 14px; font-weight: 700; text-align: center; margin-bottom: 10px; touch-action: auto; user-select: text; -webkit-user-select: text; }
 
-.equipped-banner { display: flex; justify-content: space-between; align-items: center; background: #020617; border: 1px solid #334155; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; text-align: left; }
-.eq-title { font-weight: 900; font-size: 14px; color: #38bdf8; }
-.eq-sub { font-size: 11px; color: #94a3b8; margin-top: 2px; }
-.btn-cyan { background: #0284c7; padding: 10px 12px; font-size: 12px; }
+.full-btn { width: 100%; margin-bottom: 10px; font-size: 13px; padding: 12px; }
+.btn-cyan { background: #0284c7; }
 
 .section-label { font-size: 11px; font-weight: 800; color: #94a3b8; letter-spacing: 1px; margin: 6px 0; text-align: left; }
 .vote-row { display: flex; gap: 6px; margin-bottom: 10px; }
@@ -43,7 +41,19 @@ button:active { transform: scale(0.96); }
 #player-list { background: #020617; border-radius: 6px; padding: 6px 10px; margin-bottom: 8px; font-size: 12px; text-align: left; }
 #lobby-status { font-size: 11px; color: #64748b; margin-top: 6px; }
 
-/* SEPARATE FULL-SCREEN OPERATORS MENU */
+/* IN-MATCH PRE-ROUND PHASE */
+#prep-phase { position: fixed; inset: 0; background: rgba(9, 13, 22, 0.96); z-index: 55; display: flex; align-items: center; justify-content: center; padding: 14px; }
+.prep-card { background: #0f172a; border: 1px solid #38bdf8; border-radius: 14px; padding: 16px; width: 100%; max-width: 520px; max-height: 92vh; display: flex; flex-direction: column; }
+.prep-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-weight: 900; font-size: 14px; }
+#prep-team-badge { padding: 4px 10px; border-radius: 6px; background: #0284c7; }
+#prep-team-badge.def { background: #ea580c; }
+.loc-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+.loc-btn { background: #020617; border: 1px solid #334155; font-size: 11px; padding: 10px 4px; }
+.loc-btn.active { border-color: #fbbf24; background: rgba(251, 191, 36, 0.2); color: #fbbf24; }
+.prep-guns { display: flex; gap: 8px; margin-bottom: 8px; }
+.prep-op-grid { flex: 1; overflow-y: auto; touch-action: pan-y; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; min-height: 140px; max-height: 240px; }
+
+/* OPERATORS UNLOCK STORE MODAL */
 #ops-modal { position: fixed; inset: 0; background: #090d16; z-index: 60; display: flex; justify-content: center; padding: 14px; }
 .ops-container { width: 100%; max-width: 640px; display: flex; flex-direction: column; height: 100%; }
 .ops-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
@@ -53,16 +63,16 @@ button:active { transform: scale(0.96); }
 .filter-btn.active { background: #0284c7; }
 
 #loadout-box { background: #0f172a; border: 1px solid #38bdf8; border-radius: 10px; padding: 12px; margin-bottom: 10px; }
-.lo-top { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 13px; }
+.lo-top { display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 14px; }
 .lo-top span { color: #fbbf24; font-weight: 800; }
-.lo-guns { display: flex; gap: 8px; margin-bottom: 8px; }
+.lo-sub { font-size: 11px; color: #94a3b8; margin-bottom: 8px; }
 .gun-tab { flex: 1; background: #020617; border: 1px solid #334155; font-size: 11px; }
 .gun-tab.active { border-color: #4ade80; background: rgba(74, 222, 128, 0.2); }
 
 .all-ops-grid { flex: 1; overflow-y: auto; touch-action: pan-y; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding-bottom: 20px; }
 .op-tile { background: #0f172a; border: 1px solid #1e293b; border-radius: 8px; padding: 8px 6px; text-align: center; cursor: pointer; }
 .op-tile.selected { border-color: #38bdf8; background: rgba(2, 132, 199, 0.25); }
-.op-tile.locked { opacity: 0.65; }
+.op-tile.locked { opacity: 0.55; }
 .op-tile-name { font-weight: 900; font-size: 12px; }
 .op-tile-side { font-size: 10px; color: #94a3b8; }
 .op-tile-cost { font-size: 10px; font-weight: 800; color: #fbbf24; margin-top: 2px; }
