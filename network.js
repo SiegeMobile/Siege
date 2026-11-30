@@ -18,7 +18,6 @@ let myMapVote = "OREGON";
 let partyPlayers = {};
 let gameState = { started: false, map: "OREGON", players: {}, bullets: [] };
 
-// Map Voting Buttons
 document.querySelectorAll(".vote-btn").forEach(btn => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".vote-btn").forEach(b => b.classList.remove("active"));
@@ -46,7 +45,6 @@ function updateVoteCounts() {
     if (el) el.textContent = counts[m];
   });
 
-  // Pick map with highest votes
   let winner = myMapVote, max = -1;
   Object.entries(counts).forEach(([m, c]) => { if (c > max) { max = c; winner = m; } });
   return winner;
@@ -102,6 +100,7 @@ function hostRoom(modeLabel, friendly) {
   });
 }
 
+// Launch 3D Bot Match Directly
 document.getElementById("btn-bots").addEventListener("click", () => {
   selectedMode = "VS BOTS";
   isFriendly = true;
@@ -109,10 +108,23 @@ document.getElementById("btn-bots").addEventListener("click", () => {
   myId = "PLAYER_LOCAL";
   const op = getSelectedOperator();
   partyPlayers = {
-    [myId]: { id: myId, name: getCallsign(), team: "ATK", slot: 0, opId: op.id, vote: myMapVote, isBot: false }
+    [myId]: { id: myId, name: getCallsign(), team: "ATK", slot: 0, opId: op.id, vote: myMapVote, isBot: false },
+    "BOT_1": { id: "BOT_1", name: "BOT-JAGER", team: "DEF", slot: 0, opId: "JAGER", vote: myMapVote, isBot: true }
   };
-  fillEmptySlotsWithBots();
-  document.getElementById("btn-start").click();
+
+  const chosenMap = updateVoteCounts();
+  gameState = { started: true, map: chosenMap, players: {}, bullets: [] };
+
+  Object.values(partyPlayers).forEach(p => {
+    const sp = SPAWNS_3D[p.team].at(0);
+    gameState.players[p.id] = {
+      id: p.id, name: p.name, team: p.team, opId: p.opId, isBot: p.isBot,
+      x: sp.x, z: sp.z, yaw: p.team === "ATK" ? -Math.PI / 2 : Math.PI / 2,
+      hp: 100, cooldown: 40
+    };
+  });
+
+  startMatch3DClient(gameState);
 });
 
 document.getElementById("btn-1v1-ranked").addEventListener("click", () => hostRoom("1v1 RANKED", false));
