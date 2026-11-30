@@ -48,67 +48,47 @@ const FULL_ROSTER = [
 let renown = parseInt(localStorage.getItem("siege_renown"), 10);
 if (isNaN(renown)) renown = 1000;
 let unlockedOps = JSON.parse(localStorage.getItem("siege_unlocked_ops") || '["STRIKER","SLEDGE","THATCHER","ASH","SENTRY","SMOKE","MUTE","DOC","JAGER"]');
-let selectedOpId = localStorage.getItem("siege_selected_op") || "ASH";
-let activeGunSlot = "primary", sideFilter = "ALL";
+let inspectOpId = "ASH", matchOpId = "ASH", activeGunSlot = "primary", sideFilter = "ALL";
 
-function getSelectedOperator() { return FULL_ROSTER.find(o => o.id === selectedOpId) || FULL_ROSTER.at(3); }
+function getOperatorById(id) { return FULL_ROSTER.find(o => o.id === id) || FULL_ROSTER.at(3); }
 function getEquippedWeapon(op) { return activeGunSlot === "secondary" ? op.secondary : op.primary; }
 
-function updateLobbyOpBanner() {
-  const op = getSelectedOperator();
-  document.getElementById("renown-badge").textContent = `RENOWN: ${renown}`;
-  document.getElementById("eq-op-name").textContent = `${op.name} [${op.side}]`;
-  document.getElementById("eq-op-guns").textContent = `${op.primary.name} / ${op.secondary.name} • ${op.ability}`;
-}
+document.getElementById("renown-badge").textContent = `RENOWN: ${renown}`;
 
-function renderOpsModal() {
-  const op = getSelectedOperator();
-  const unlocked = unlockedOps.includes(op.id);
-  document.getElementById("lo-name").textContent = `${op.name} (${op.side})`;
+function renderStoreModal() {
+  const op = getOperatorById(inspectOpId);
+  const owned = unlockedOps.includes(op.id);
+  document.getElementById("lo-name").textContent = `${op.name} [${op.side}]`;
   document.getElementById("lo-ability").textContent = op.ability;
-  document.getElementById("btn-pick-pri").textContent = `PRIMARY: ${op.primary.name}`;
-  document.getElementById("btn-pick-sec").textContent = `SECONDARY: ${op.secondary.name}`;
-  document.getElementById("btn-pick-pri").classList.toggle("active", activeGunSlot === "primary");
-  document.getElementById("btn-pick-sec").classList.toggle("active", activeGunSlot === "secondary");
-
-  const unlockBtn = document.getElementById("btn-unlock-op");
-  unlockBtn.classList.toggle("hidden", unlocked);
-  if (!unlocked) unlockBtn.textContent = `UNLOCK ${op.name} (${op.cost} RENOWN)`;
+  document.getElementById("lo-weapons").textContent = `PRIMARY: ${op.primary.name} | SECONDARY: ${op.secondary.name}`;
+  const uBtn = document.getElementById("btn-unlock-op");
+  uBtn.classList.toggle("hidden", owned);
+  if (!owned) uBtn.textContent = `UNLOCK ${op.name} (${op.cost} RENOWN)`;
 
   const list = sideFilter === "ALL" ? FULL_ROSTER : FULL_ROSTER.filter(o => o.side === sideFilter);
   document.getElementById("all-ops-grid").innerHTML = list.map(o => {
-    const owned = unlockedOps.includes(o.id), sel = o.id === selectedOpId;
-    return `<div class="op-tile ${sel ? "selected" : ""} ${!owned ? "locked" : ""}" onclick="inspectOp('${o.id}')">
+    const isOwned = unlockedOps.includes(o.id);
+    return `<div class="op-tile ${o.id === inspectOpId ? "selected" : ""} ${!isOwned ? "locked" : ""}" onclick="inspectStoreOp('${o.id}')">
       <div class="op-tile-name">${o.name}</div>
       <div class="op-tile-side">${o.side} • ${o.primary.name}</div>
-      <div class="op-tile-cost">${owned ? (sel ? "EQUIPPED" : "OWNED") : `🔒 ${o.cost} R`}</div>
+      <div class="op-tile-cost">${isOwned ? "UNLOCKED" : `🔒 ${o.cost} R`}</div>
     </div>`;
   }).join("");
 }
 
-function inspectOp(id) {
-  selectedOpId = id;
-  if (unlockedOps.includes(id)) { localStorage.setItem("siege_selected_op", id); updateLobbyOpBanner(); }
-  renderOpsModal();
-}
+function inspectStoreOp(id) { inspectOpId = id; renderStoreModal(); }
 
-document.getElementById("btn-open-ops").addEventListener("click", () => { document.getElementById("ops-modal").classList.remove("hidden"); renderOpsModal(); });
-document.getElementById("btn-close-ops").addEventListener("click", () => {
-  if (!unlockedOps.includes(selectedOpId)) selectedOpId = unlockedOps.at(0) || "ASH";
-  updateLobbyOpBanner();
-  document.getElementById("ops-modal").classList.add("hidden");
-});
-document.getElementById("btn-pick-pri").addEventListener("click", () => { activeGunSlot = "primary"; renderOpsModal(); });
-document.getElementById("btn-pick-sec").addEventListener("click", () => { activeGunSlot = "secondary"; renderOpsModal(); });
+document.getElementById("btn-open-ops").addEventListener("click", () => { document.getElementById("ops-modal").classList.remove("hidden"); renderStoreModal(); });
+document.getElementById("btn-close-ops").addEventListener("click", () => { document.getElementById("ops-modal").classList.add("hidden"); });
 document.getElementById("btn-unlock-op").addEventListener("click", () => {
-  const op = getSelectedOperator();
+  const op = getOperatorById(inspectOpId);
   if (renown < op.cost) return alert(`Need ${op.cost} Renown!`);
   renown -= op.cost; unlockedOps.push(op.id);
-  localStorage.setItem("siege_renown", renown); localStorage.setItem("siege_unlocked_ops", JSON.stringify(unlockedOps)); localStorage.setItem("siege_selected_op", op.id);
-  updateLobbyOpBanner(); renderOpsModal();
+  localStorage.setItem("siege_renown", renown); localStorage.setItem("siege_unlocked_ops", JSON.stringify(unlockedOps));
+  document.getElementById("renown-badge").textContent = `RENOWN: ${renown}`;
+  renderStoreModal();
 });
 document.querySelectorAll(".filter-btn").forEach(btn => btn.addEventListener("click", () => {
   document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
-  btn.classList.add("active"); sideFilter = btn.dataset.side; renderOpsModal();
+  btn.classList.add("active"); sideFilter = btn.dataset.side; renderStoreModal();
 }));
-updateLobbyOpBanner();
