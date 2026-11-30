@@ -20,9 +20,9 @@ function enterPrepPhase() {
 }
 
 function openPrepScreen(mapName) {
-  chosenMatchMap = mapName;
+  chosenMatchMap = mapName || "OREGON";
   const me = partyPlayers[myId] || Object.values(partyPlayers).at(0);
-  const isAtk = me.team === "ATK";
+  const isAtk = me ? me.team === "ATK" : true;
   matchOpId = isAtk ? "ASH" : "JAGER";
   chosenLocIdx = 0;
 
@@ -41,16 +41,17 @@ function openPrepScreen(mapName) {
   badge.textContent = isAtk ? "ATTACKER" : "DEFENDER";
   badge.classList.toggle("def", !isAtk);
   document.getElementById("prep-score-badge").textContent = `RD ${roundNum} (BO${bestOfRounds}) | ATK ${scoreATK} - ${scoreDEF} DEF`;
-  document.getElementById("prep-map-badge").textContent = mapName;
+  document.getElementById("prep-map-badge").textContent = chosenMatchMap;
   document.getElementById("prep-loc-label").textContent = isAtk ? "1. SELECT SPAWN LOCATION" : "1. SELECT BOMB SITE";
   document.getElementById("prep-op-label").textContent = isAtk ? "3. SELECT ATTACKER" : "3. SELECT DEFENDER";
 
-  const locs = isAtk ? getMapData(mapName).atkSpawns : getMapData(mapName).defSites;
+  const mapData = getMapData(chosenMatchMap);
+  const locs = isAtk ? mapData.atkSpawns : mapData.defSites;
   document.getElementById("prep-loc-grid").innerHTML = locs.map((l, i) =>
     `<button class="loc-btn ${i === 0 ? "active" : ""}" onclick="pickPrepLoc(${i}, this)">${l.name}</button>`
   ).join("");
 
-  renderPrepOps(me.team);
+  renderPrepOps(isAtk ? "ATK" : "DEF");
 }
 
 function pickPrepLoc(idx, btn) {
@@ -75,7 +76,27 @@ function renderPrepOps(side) {
   ).join("");
 }
 
-function pickPrepOp(id, side) { matchOpId = id; renderPrepOps(side); }
+function pickPrepOp(id, side) {
+  matchOpId = id;
+  renderPrepOps(side);
+}
+
+function confirmDeployNow() {
+  const pick = { opId: matchOpId, locIdx: chosenLocIdx, ready: true };
+  if (isHost) {
+    if (!partyPlayers[myId]) {
+      partyPlayers[myId] = { id: myId, name: "PLAYER", team: "ATK", slot: 0, isBot: false };
+    }
+    Object.assign(partyPlayers[myId], pick);
+    Object.values(partyPlayers).forEach(p => {
+      if (p.isBot) { p.locIdx = 0; p.ready = true; }
+    });
+    checkAllDeployed();
+  } else if (hostConn) {
+    hostConn.send({ type: "deployPick", ...pick });
+    document.getElementById("btn-confirm-deploy").textContent = "WAITING FOR TEAM...";
+  }
+}
 
 function checkAllDeployed() {
   if (!Object.values(partyPlayers).every(p => p.ready)) return;
@@ -88,7 +109,7 @@ function checkAllDeployed() {
     const sp = p.team === "ATK" ? (mapObj.atkSpawns[p.locIdx] || mapObj.atkSpawns.at(0)) : bombSite;
     gameState.players[p.id] = {
       id: p.id, name: p.name, team: p.team, opId: p.opId, isBot: !!p.isBot,
-      x: sp.x + (p.slot * 2), z: sp.z, yaw: p.team === "ATK" ? -Math.PI / 2 : Math.PI / 2, hp: 100, cooldown: 40
+      x: sp.x + ((p.slot || 0) * 2), z: sp.z, yaw: p.team === "ATK" ? -Math.PI / 2 : Math.PI / 2, hp: 100, cooldown: 40
     };
   });
   Object.values(clientConns).forEach(c => c.send({ type: "start", state: gameState }));
@@ -99,24 +120,20 @@ window.addEventListener("DOMContentLoaded", () => {
   const startBtn = document.getElementById("btn-start");
   if (startBtn) startBtn.addEventListener("click", () => { if (isHost) enterPrepPhase(); });
 
-  document.getElementById("prep-pri").addEventListener("click", () => { activeGunSlot = "primary"; renderPrepOps(partyPlayers[myId].team); });
-  document.getElementById("prep-sec").addEventListener("click", () => { activeGunSlot = "secondary"; renderPrepOps(partyPlayers[myId].team); });
+  document.getElementById("prep-pri").addEventListener("click", () => {
+    activeGunSlot = "primary";
+    const me = partyPlayers[myId] || Object.values(partyPlayers).at(0);
+    renderPrepOps(me ? me.team : "ATK");
+  });
+  document.getElementById("prep-sec").addEventListener("click", () => {
+    activeGunSlot = "secondary";
+    const me = partyPlayers[myId] || Object.values(partyPlayers).at(0);
+    renderPrepOps(me ? me.team : "ATK");
+  });
 
   document.querySelectorAll(".scope-btn").forEach(btn => btn.addEventListener("click", () => {
     document.querySelectorAll(".scope-btn").forEach(b => b.classList.remove("active"));
     btn.classList.add("active");
     selectedScopeZoom = parseFloat(btn.dataset.scope) || 1.0;
   }));
-
-  document.getElementById("btn-confirm-deploy").addEventListener("click", () => {
-    const pick = { opId: matchOpId, locIdx: chosenLocIdx, ready: true };
-    if (isHost) {
-      Object.assign(partyPlayers[myId], pick);
-      Object.values(partyPlayers).forEach(p => { if (p.isBot) { p.locIdx = 0; p.ready = true; } });
-      checkAllDeployed();
-    } else if (hostConn) {
-      hostConn.send({ type: "deployPick", ...pick });
-      document.getElementById("btn-confirm-deploy").textContent = "WAITING FOR TEAM...";
-    }
-  });
 });
