@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Siege Mobile 3D</title>
-  <link rel="stylesheet" href="style.css?v=8" />
+  <link rel="stylesheet" href="style.css?v=10" />
   <script src="https://unpkg.com"></script>
   <script src="https://cloudflare.com"></script>
 </head>
@@ -19,7 +19,6 @@
       </div>
 
       <input type="text" id="player-name" placeholder="Enter Callsign" maxlength="12" />
-
       <button id="btn-open-ops" class="btn-cyan full-btn">UNLOCK & VIEW ALL 78 OPERATORS</button>
 
       <!-- MAP VOTING -->
@@ -30,13 +29,29 @@
         <button class="vote-btn" data-map="BORDER">BORDER <span id="v-BORDER">0</span></button>
       </div>
 
+      <!-- TEAM SIZE SELECTOR (WORKS SOLO OR PARTY) -->
+      <div class="section-label">TEAM SIZE (NO PARTY NEEDED FOR BOTS)</div>
+      <div class="size-row">
+        <button class="size-btn active" data-size="1">1v1</button>
+        <button class="size-btn" data-size="2">2v2</button>
+        <button class="size-btn" data-size="3">3v3</button>
+      </div>
+
       <!-- GAME MODES -->
       <div class="mode-grid">
-        <button id="btn-bots" class="btn-green">VS BOTS (1v1)</button>
-        <button id="btn-1v1-ranked" class="btn-orange">1v1 RANKED</button>
-        <button id="btn-1v1-friendly" class="btn-purple">1v1 FRIENDLY</button>
-        <button id="btn-2v2" class="btn-blue">2v2 PARTY</button>
-        <button id="btn-3v3" class="btn-blue">3v3 PARTY</button>
+        <button id="btn-bots" class="btn-green">PLAY VS BOTS (BO3)</button>
+        <button id="btn-ranked" class="btn-orange">RANKED (BO3)</button>
+        <button id="btn-unranked" class="btn-blue">NON-RANKED (BO3)</button>
+        <button id="btn-friendly" class="btn-purple">CUSTOM FRIENDLY</button>
+      </div>
+
+      <!-- FRIENDLY CUSTOM SETTINGS -->
+      <div id="friendly-opts" class="friendly-box hidden">
+        <span>ROUNDS:</span>
+        <button class="bo-btn" data-bo="1">BO1</button>
+        <button class="bo-btn active" data-bo="3">BO3</button>
+        <button class="bo-btn" data-bo="5">BO5</button>
+        <button class="bo-btn" data-bo="7">BO7</button>
       </div>
 
       <!-- JOIN PARTY CODE -->
@@ -48,31 +63,39 @@
       <!-- ACTIVE PARTY ROSTER -->
       <div id="party-panel" class="hidden">
         <div class="code-display">
-          <span id="lobby-mode-tag">1v1 RANKED</span> | CODE: <span id="room-code">----</span>
+          <span id="lobby-mode-tag">RANKED</span> | CODE: <span id="room-code">----</span>
         </div>
         <div id="player-list"></div>
         <button id="btn-start" class="btn-orange hidden">ENTER MATCH</button>
-        <p id="lobby-status">Waiting for players on school Wi-Fi...</p>
+        <p id="lobby-status">Waiting for players...</p>
       </div>
     </div>
   </div>
 
-  <!-- IN-MATCH PRE-ROUND PHASE (CHOOSE SITE/SPAWN + SIDE OPERATOR) -->
+  <!-- IN-MATCH PRE-ROUND PREP PHASE -->
   <div id="prep-phase" class="hidden">
     <div class="prep-card">
       <div class="prep-top">
         <span id="prep-team-badge">ATTACKER</span>
+        <span id="prep-score-badge">RD 1 | ATK 0 - 0 DEF</span>
         <span id="prep-map-badge">OREGON</span>
       </div>
 
       <div class="section-label" id="prep-loc-label">1. SELECT SPAWN LOCATION</div>
       <div id="prep-loc-grid" class="loc-grid"></div>
 
-      <div class="section-label" id="prep-op-label">2. SELECT ATTACKER & GUNS</div>
+      <div class="section-label">2. WEAPON & OPTIC SCOPE</div>
       <div class="prep-guns">
         <button id="prep-pri" class="gun-tab active">PRIMARY</button>
         <button id="prep-sec" class="gun-tab">SECONDARY</button>
       </div>
+      <div class="scope-row">
+        <button class="scope-btn active" data-scope="1.0">IRON (1.0x)</button>
+        <button class="scope-btn" data-scope="1.5">HOLO (1.5x)</button>
+        <button class="scope-btn" data-scope="2.5">ACOG (2.5x)</button>
+      </div>
+
+      <div class="section-label" id="prep-op-label">3. SELECT OPERATOR</div>
       <div id="prep-op-grid" class="prep-op-grid"></div>
 
       <button id="btn-confirm-deploy" class="btn-orange">CONFIRM & DEPLOY</button>
@@ -93,7 +116,7 @@
       </div>
       <div id="loadout-box">
         <div class="lo-top"><strong id="lo-name">ASH</strong><span id="lo-ability">BREACH ROUND</span></div>
-        <div class="lo-sub" id="lo-weapons">PRIMARY: R4-C | SECONDARY: 5.7 USG</div>
+        <div class="lo-sub" id="lo-weapons">PRI: R4-C | SEC: 5.7 USG</div>
         <button id="btn-unlock-op" class="btn-orange hidden">UNLOCK OPERATOR</button>
       </div>
       <div id="all-ops-grid" class="all-ops-grid"></div>
@@ -103,12 +126,14 @@
   <!-- 3D FIRST-PERSON HUD -->
   <div id="hud" class="hidden">
     <span id="hud-left">ASH | HP: 100</span>
-    <span id="hud-center">OREGON - 1v1</span>
-    <span id="hud-right">R4-C | AMMO: 30</span>
+    <span id="hud-center">RD 1 | ATK 0 - 0 DEF</span>
+    <span id="hud-right">R4-C [AUTO] | 30 / 150</span>
   </div>
 
+  <div id="scope-overlay" class="hidden"></div>
   <div id="crosshair" class="hidden">+</div>
   <div id="weapon-model" class="hidden">
+    <div id="gun-scope"></div>
     <div id="gun-barrel"></div>
     <div id="gun-body"></div>
   </div>
@@ -120,6 +145,7 @@
     <div id="joystick-zone"><div id="joystick-stick"></div></div>
     <div id="look-zone">DRAG TO AIM</div>
     <div id="action-buttons">
+      <button id="btn-ads" class="action-btn">SCOPE</button>
       <button id="btn-swap" class="action-btn">SWAP</button>
       <button id="btn-ability" class="action-btn">ABILITY</button>
       <button id="btn-reload" class="action-btn">RELOAD</button>
@@ -127,11 +153,11 @@
     </div>
   </div>
 
-  <script src="operators.js?v=8"></script>
-  <script src="maps3d.js?v=8"></script>
-  <script src="engine3d.js?v=8"></script>
-  <script src="network.js?v=8"></script>
-  <script src="prep.js?v=8"></script>
-  <script src="game3d.js?v=8"></script>
+  <script src="operators.js?v=10"></script>
+  <script src="maps3d.js?v=10"></script>
+  <script src="engine3d.js?v=10"></script>
+  <script src="network.js?v=10"></script>
+  <script src="prep.js?v=10"></script>
+  <script src="game3d.js?v=10"></script>
 </body>
 </html>
