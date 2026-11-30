@@ -4,25 +4,30 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Siege Mobile 3D</title>
-  <link rel="stylesheet" href="style.css?v=5" />
+  <link rel="stylesheet" href="style.css?v=7" />
   <script src="https://unpkg.com"></script>
   <script src="https://cloudflare.com"></script>
 </head>
 <body>
-  <!-- LOBBY SCREEN -->
+  <!-- MAIN LOBBY -->
   <div id="lobby">
     <div class="lobby-card">
       <h1>SIEGE MOBILE 3D</h1>
       <div class="stats-bar">
         <span id="rank-badge">COPPER (1000 MMR)</span>
-        <span id="renown-badge">RENOWN: 500</span>
+        <span id="renown-badge">RENOWN: 1000</span>
       </div>
 
       <input type="text" id="player-name" placeholder="Enter Callsign" maxlength="12" />
 
-      <!-- OPERATOR UNLOCK & LOADOUT SELECTOR -->
-      <div class="section-label">SELECT / UNLOCK OPERATOR</div>
-      <div id="operator-grid" class="op-grid"></div>
+      <!-- EQUIPPED OPERATOR SUMMARY + SEPARATE MENU BUTTON -->
+      <div class="equipped-banner">
+        <div>
+          <div class="eq-title" id="eq-op-name">ASH [ATK]</div>
+          <div class="eq-sub" id="eq-op-guns">R4-C / 5.7 USG • BREACH ROUND</div>
+        </div>
+        <button id="btn-open-ops" class="btn-cyan">OPERATORS (78)</button>
+      </div>
 
       <!-- MAP VOTING -->
       <div class="section-label">VOTE MAP</div>
@@ -47,7 +52,7 @@
         <button id="btn-join" class="btn-join">JOIN</button>
       </div>
 
-      <!-- ACTIVE LOBBY PANEL -->
+      <!-- ACTIVE PARTY ROSTER -->
       <div id="party-panel" class="hidden">
         <div class="code-display">
           <span id="lobby-mode-tag">1v1 RANKED</span> | CODE: <span id="room-code">----</span>
@@ -59,6 +64,37 @@
     </div>
   </div>
 
+  <!-- SEPARATE FULL-SCREEN OPERATORS & GUN LOADOUT MENU -->
+  <div id="ops-modal" class="hidden">
+    <div class="ops-container">
+      <div class="ops-header">
+        <h2>ALL OPERATORS (78)</h2>
+        <button id="btn-close-ops" class="btn-red-sm">BACK</button>
+      </div>
+
+      <div class="filter-row">
+        <button class="filter-btn active" data-side="ALL">ALL</button>
+        <button class="filter-btn" data-side="ATK">ATTACKERS</button>
+        <button class="filter-btn" data-side="DEF">DEFENDERS</button>
+      </div>
+
+      <!-- SELECTED OPERATOR LOADOUT & GUN SWITCHER -->
+      <div id="loadout-box">
+        <div class="lo-top">
+          <strong id="lo-name">ASH</strong>
+          <span id="lo-ability">BREACH ROUND</span>
+        </div>
+        <div class="lo-guns">
+          <button id="btn-pick-pri" class="gun-tab active">PRIMARY: R4-C</button>
+          <button id="btn-pick-sec" class="gun-tab">SECONDARY: 5.7 USG</button>
+        </div>
+        <button id="btn-unlock-op" class="btn-orange hidden">UNLOCK OPERATOR</button>
+      </div>
+
+      <div id="all-ops-grid" class="all-ops-grid"></div>
+    </div>
+  </div>
+
   <!-- 3D FIRST-PERSON HUD -->
   <div id="hud" class="hidden">
     <span id="hud-left">ASH | HP: 100</span>
@@ -66,31 +102,30 @@
     <span id="hud-right">R4-C | AMMO: 30</span>
   </div>
 
-  <!-- FIRST-PERSON CROSSHAIR & GUN VIEWMODEL -->
   <div id="crosshair" class="hidden">+</div>
   <div id="weapon-model" class="hidden">
     <div id="gun-barrel"></div>
     <div id="gun-body"></div>
   </div>
 
-  <!-- 3D VIEWPORT -->
   <div id="game3d"></div>
 
-  <!-- DUAL-THUMB MOBILE CONTROLS (LEFT MOVE, RIGHT LOOK) -->
+  <!-- MOBILE CONTROLS WITH LIVE GUN SWAP -->
   <div id="controls" class="hidden">
     <div id="joystick-zone"><div id="joystick-stick"></div></div>
     <div id="look-zone">DRAG TO AIM</div>
     <div id="action-buttons">
+      <button id="btn-swap" class="action-btn">SWAP</button>
       <button id="btn-ability" class="action-btn">ABILITY</button>
       <button id="btn-reload" class="action-btn">RELOAD</button>
       <button id="btn-fire" class="action-btn fire">FIRE</button>
     </div>
   </div>
 
-  <script src="operators.js?v=5"></script>
-  <script src="maps3d.js?v=5"></script>
-  <script src="network.js?v=5"></script>
-  <script src="engine3d.js?v=5"></script>
-  <script src="game3d.js?v=5"></script>
+  <script src="operators.js?v=7"></script>
+  <script src="maps3d.js?v=7"></script>
+  <script src="engine3d.js?v=7"></script>
+  <script src="network.js?v=7"></script>
+  <script src="game3d.js?v=7"></script>
 </body>
 </html>
