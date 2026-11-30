@@ -28,7 +28,6 @@ function getCallsign() {
   return document.getElementById("player-name").value.trim() || `OP-${Math.floor(100 + Math.random() * 900)}`;
 }
 
-// Host helper for 1v1 Ranked, 1v1 Friendly, 2v2 Party, 3v3 Party
 function hostRoom(modeLabel, friendly) {
   selectedMode = modeLabel;
   isFriendly = friendly;
@@ -68,7 +67,6 @@ function hostRoom(modeLabel, friendly) {
   });
 }
 
-// Separate Mode Button Listeners
 document.getElementById("btn-bots").addEventListener("click", () => {
   selectedMode = "VS BOTS";
   isFriendly = true;
@@ -84,7 +82,6 @@ document.getElementById("btn-1v1-friendly").addEventListener("click", () => host
 document.getElementById("btn-2v2").addEventListener("click", () => hostRoom("2v2 PARTY", false));
 document.getElementById("btn-3v3").addEventListener("click", () => hostRoom("3v3 PARTY", false));
 
-// Join Any Party Code
 document.getElementById("btn-join").addEventListener("click", () => {
   const code = document.getElementById("join-code").value.trim().toUpperCase();
   if (code.length !== 4) return alert("Enter a 4-letter Party Code.");
