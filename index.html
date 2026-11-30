@@ -8,32 +8,35 @@
   <script src="https://unpkg.com"></script>
 </head>
 <body>
-  <!-- LOBBY & PARTY SCREEN -->
   <div id="lobby">
     <div class="lobby-card">
       <h1>SIEGE MOBILE</h1>
-      <div id="rank-badge">RANK: COPPER V (1000 MMR)</div>
+      <div id="rank-badge">RANK: COPPER (1000 MMR)</div>
 
       <input type="text" id="player-name" placeholder="Enter Callsign" maxlength="12" />
 
-      <div class="mode-row">
-        <button class="mode-btn active" data-mode="1v1">1v1</button>
-        <button class="mode-btn" data-mode="2v2">2v2</button>
-        <button class="mode-btn" data-mode="3v3">3v3</button>
+      <!-- SEPARATE MODE BUTTONS -->
+      <div class="mode-grid">
+        <button id="btn-bots" class="btn-green">VS BOTS (1v1)</button>
+        <button id="btn-1v1-ranked" class="btn-orange">1v1 RANKED</button>
+        <button id="btn-1v1-friendly" class="btn-purple">1v1 FRIENDLY</button>
+        <button id="btn-2v2" class="btn-blue">2v2 PARTY</button>
+        <button id="btn-3v3" class="btn-blue">3v3 PARTY</button>
       </div>
 
-      <div class="party-actions">
-        <button id="btn-host" class="primary-btn">HOST PARTY</button>
-        <div class="join-box">
-          <input type="text" id="join-code" placeholder="4-LETTER CODE" maxlength="4" />
-          <button id="btn-join" class="secondary-btn">JOIN</button>
-        </div>
+      <!-- ALWAYS VISIBLE JOIN BOX -->
+      <div class="join-section">
+        <input type="text" id="join-code" placeholder="ENTER 4-LETTER CODE" maxlength="4" />
+        <button id="btn-join" class="btn-join">JOIN</button>
       </div>
 
+      <!-- ACTIVE PARTY ROSTER -->
       <div id="party-panel" class="hidden">
-        <div class="code-display">PARTY CODE: <span id="room-code">----</span></div>
+        <div class="code-display">
+          <span id="lobby-mode-tag">1v1 RANKED</span> | CODE: <span id="room-code">----</span>
+        </div>
         <div id="player-list"></div>
-        <button id="btn-start" class="primary-btn hidden">START RANKED MATCH</button>
+        <button id="btn-start" class="btn-orange hidden">START MATCH</button>
         <p id="lobby-status">Waiting for players on school Wi-Fi...</p>
       </div>
     </div>
@@ -41,18 +44,16 @@
 
   <!-- IN-GAME HUD -->
   <div id="hud" class="hidden">
-    <span id="hud-left">TEAM: ATK | HP: 100</span>
+    <span id="hud-left">ATK | HP: 100</span>
     <span id="hud-center">1v1 RANKED</span>
-    <span id="hud-right">GADGET: 2 | ALIVE: 1v1</span>
+    <span id="hud-right">GADGET: 2 | 1v1</span>
   </div>
 
   <canvas id="gameCanvas"></canvas>
 
-  <!-- MOBILE TOUCH CONTROLS -->
+  <!-- MOBILE CONTROLS -->
   <div id="controls" class="hidden">
-    <div id="joystick-zone">
-      <div id="joystick-stick"></div>
-    </div>
+    <div id="joystick-zone"><div id="joystick-stick"></div></div>
     <div id="action-buttons">
       <button id="btn-drone" class="action-btn">DRONE</button>
       <button id="btn-gadget" class="action-btn">BREACH</button>
@@ -60,23 +61,6 @@
     </div>
   </div>
 
-  <script src="map.js"></script>
-  <script src="game.js"></script>
-</body>
-</html>
-  <script src="map.js"></script>
-  <script src="network.js"></script>
-  <script src="game.js"></script>
-</body>
-</html>
-      <div class="party-actions">
-        <button id="btn-bots" class="primary-btn" style="background: #10b981; margin-bottom: 4px;">PLAY VS BOTS</button>
-        <button id="btn-host" class="primary-btn">HOST SCHOOL PARTY</button>
-        <div class="join-box">
-          <input type="text" id="join-code" placeholder="4-LETTER CODE" maxlength="4" />
-          <button id="btn-join" class="secondary-btn">JOIN</button>
-        </div>
-      </div>
   <script src="map.js"></script>
   <script src="network.js"></script>
   <script src="combat.js"></script>
