@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Siege Mobile 3D</title>
-  <link rel="stylesheet" href="style.css?v=10" />
+  <link rel="stylesheet" href="style.css?v=12" />
   <script src="https://unpkg.com"></script>
   <script src="https://cloudflare.com"></script>
 </head>
@@ -29,7 +29,7 @@
         <button class="vote-btn" data-map="BORDER">BORDER <span id="v-BORDER">0</span></button>
       </div>
 
-      <!-- TEAM SIZE SELECTOR (WORKS SOLO OR PARTY) -->
+      <!-- TEAM SIZE SELECTOR -->
       <div class="section-label">TEAM SIZE (NO PARTY NEEDED FOR BOTS)</div>
       <div class="size-row">
         <button class="size-btn active" data-size="1">1v1</button>
@@ -78,8 +78,8 @@
       <div class="prep-top">
         <span id="prep-team-badge">ATTACKER</span>
         <span id="prep-score-badge">RD 1 | ATK 0 - 0 DEF</span>
-            <button id="btn-confirm-deploy" class="btn-orange" onclick="confirmDeployNow()">CONFIRM & DEPLOY</button>
-        </div>
+        <span id="prep-map-badge">OREGON</span>
+      </div>
 
       <div class="section-label" id="prep-loc-label">1. SELECT SPAWN LOCATION</div>
       <div id="prep-loc-grid" class="loc-grid"></div>
@@ -98,7 +98,7 @@
       <div class="section-label" id="prep-op-label">3. SELECT OPERATOR</div>
       <div id="prep-op-grid" class="prep-op-grid"></div>
 
-      <button id="btn-confirm-deploy" class="btn-orange">CONFIRM & DEPLOY</button>
+      <button id="btn-confirm-deploy" class="btn-orange" onclick="confirmDeployNow()">CONFIRM & DEPLOY</button>
     </div>
   </div>
 
@@ -153,11 +153,11 @@
     </div>
   </div>
 
-  <script src="operators.js?v=10"></script>
-  <script src="maps3d.js?v=10"></script>
-  <script src="engine3d.js?v=10"></script>
-  <script src="network.js?v=10"></script>
-  <script src="prep.js?v=10"></script>
-  <script src="game3d.js?v=10"></script>
+  <script src="operators.js?v=12"></script>
+  <script src="maps3d.js?v=12"></script>
+  <script src="engine3d.js?v=12"></script>
+  <script src="network.js?v=12"></script>
+  <script src="prep.js?v=12"></script>
+  <script src="game3d.js?v=12"></script>
 </body>
 </html>
