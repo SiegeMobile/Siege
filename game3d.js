@@ -1,5 +1,3 @@
-let fireInterval = null;
-
 function handleHostData(peerId, data, team, slot) {
   if (data.type === "join") {
     partyPlayers[peerId] = { id: peerId, name: data.name, team, slot, opId: team === "ATK" ? "ASH" : "JAGER", vote: data.vote || "OREGON", isBot: false };
@@ -12,7 +10,7 @@ function handleHostData(peerId, data, team, slot) {
     const p = gameState.players[peerId];
     if (p && p.hp > 0) {
       p.x = data.x; p.z = data.z; p.yaw = data.yaw;
-      if (data.fire) hostFireBullet(p, data.dmg || 34);
+      if (data.fire && gameState.phase === "ACTION") hostFireBullet(p, data.dmg || 34);
       if (data.ability) hostUseAbility(p);
     }
   }
@@ -27,193 +25,127 @@ function startMatch3DClient(state) {
   myAmmo = gun.mag;
   myReserve = gun.reserve;
   abilityReady = true;
+  barricadesLeft = 4;
+  bombSpotted = false;
   setADSState(false);
+
+  if (me.team === "ATK") {
+    dronePos = { x: me.x + 2, z: me.z, active: true };
+  } else {
+    dronePos = { x: me.x, z: me.z, active: false };
+  }
 
   document.getElementById("prep-phase").classList.add("hidden");
   document.getElementById("lobby").classList.add("hidden");
   document.getElementById("hud").classList.remove("hidden");
   document.getElementById("crosshair").classList.remove("hidden");
-  document.getElementById("weapon-model").classList.remove("hidden");
   document.getElementById("controls").classList.remove("hidden");
-  document.getElementById("weapon-model").classList.toggle("pistol", activeGunSlot === "secondary");
   updateHUD3D();
-}
-
-function triggerSingleShot() {
-  if (!gameState.started || myAmmo <= 0) return;
-  myAmmo--;
-  const wm = document.getElementById("weapon-model");
-  wm.style.transform = isADS ? "translateX(50%) translateY(22px)" : "translateY(12px)";
-  setTimeout(() => { wm.style.transform = isADS ? "translateX(50%) translateY(15px)" : "translateY(0px)"; }, 70);
-  const gun = getEquippedWeapon(getOperatorById(matchOpId));
-  sendPlayerSync(true, false, gun.dmg);
-  updateHUD3D();
-}
-
-function sendPlayerSync(fire, ability, dmg) {
-  const me = gameState.players[myId];
-  if (!me) return;
-  if (isHost) {
-    if (fire) hostFireBullet(me, dmg);
-    if (ability) hostUseAbility(me);
-  } else if (hostConn) {
-    hostConn.send({ type: "input", x: me.x, z: me.z, yaw, fire, ability, dmg });
-  }
-}
-
-function hostFireBullet(p, dmg) {
-  gameState.bullets.push({
-    x: p.x - Math.sin(p.yaw) * 0.8, z: p.z - Math.cos(p.yaw) * 0.8,
-    vx: -Math.sin(p.yaw) * 0.9, vz: -Math.cos(p.yaw) * 0.9, team: p.team, dmg: dmg || 34
-  });
-}
-
-function hostUseAbility(p) {
-  if (p.team === "DEF") { p.hp = Math.min(140, p.hp + 40); return; }
-  const c = Math.floor((p.x - Math.sin(p.yaw) * 3.5) / TILE_3D);
-  const r = Math.floor((p.z - Math.cos(p.yaw) * 3.5) / TILE_3D);
-  if (LEVEL_GRID[r] && (LEVEL_GRID[r][c] === 2 || LEVEL_GRID[r][c] === 1)) {
-    removeWallMesh(r, c);
-    Object.values(clientConns).forEach(conn => conn.send({ type: "destroyWall", r, c }));
-  }
-}
-
-function updateHUD3D() {
-  const me = gameState.players[myId];
-  if (!me) return;
-  const op = getOperatorById(matchOpId), gun = getEquippedWeapon(op);
-  document.getElementById("hud-left").textContent = `${op.name} | HP: ${me.hp}`;
-  document.getElementById("hud-center").textContent = `RD ${roundNum} | ATK ${scoreATK} - ${scoreDEF} DEF`;
-  document.getElementById("hud-right").textContent = `${gun.name} [${gun.mode}] | ${myAmmo}/${myReserve}`;
-}
-
-function handleRoundEnd(roundWinner) {
-  gameState.started = false;
-  if (fireInterval) { clearInterval(fireInterval); fireInterval = null; }
-  if (roundWinner === "ATK") scoreATK++;
-  else scoreDEF++;
-
-  const winsNeeded = Math.ceil(bestOfRounds / 2);
-  if (scoreATK >= winsNeeded || scoreDEF >= winsNeeded) {
-    const matchWinner = scoreATK >= winsNeeded ? "ATK" : "DEF";
-    Object.values(clientConns).forEach(c => c.send({ type: "matchover", winnerTeam: matchWinner }));
-    return finishMatch3D(matchWinner);
-  }
-
-  roundNum++;
-  Object.values(partyPlayers).forEach(p => {
-    p.team = p.team === "ATK" ? "DEF" : "ATK";
-  });
-  enterPrepPhase();
 }
 
 function step3D() {
   if (!gameState.started) return;
   const me = gameState.players[myId];
+
   if (me && me.hp > 0) {
-    const speed = (me.opId === "VIGIL" ? 0.16 : 0.12) * (isADS ? 0.65 : 1.0);
     const forward = -joyVec.z, strafe = joyVec.x;
-    const nx = me.x + (-Math.sin(yaw) * forward + Math.cos(yaw) * strafe) * speed;
-    const nz = me.z + (-Math.cos(yaw) * forward - Math.sin(yaw) * strafe) * speed;
-    if (!isBlocked3D(nx, me.z)) me.x = nx;
-    if (!isBlocked3D(me.x, nz)) me.z = nz;
-    me.yaw = yaw;
-    if (!isHost && hostConn) hostConn.send({ type: "input", x: me.x, z: me.z, yaw, fire: false, ability: false });
+    if (dronePos.active) {
+      const dSpeed = 0.22;
+      const nx = dronePos.x + (-Math.sin(yaw) * forward + Math.cos(yaw) * strafe) * dSpeed;
+      const nz = dronePos.z + (-Math.cos(yaw) * forward - Math.sin(yaw) * strafe) * dSpeed;
+      if (!isBlocked3D(nx, dronePos.z)) dronePos.x = nx;
+      if (!isBlocked3D(dronePos.x, nz)) dronePos.z = nz;
+    } else {
+      const speed = (me.opId === "VIGIL" ? 0.16 : 0.12) * (isADS ? 0.65 : 1.0);
+      const nx = me.x + (-Math.sin(yaw) * forward + Math.cos(yaw) * strafe) * speed;
+      const nz = me.z + (-Math.cos(yaw) * forward - Math.sin(yaw) * strafe) * speed;
+      if (!isBlocked3D(nx, me.z)) me.x = nx;
+      if (!isBlocked3D(me.x, nz)) me.z = nz;
+      me.yaw = yaw;
+      if (!isHost && hostConn) hostConn.send({ type: "input", x: me.x, z: me.z, yaw, fire: false, ability: false });
+    }
   }
 
   if (isHost) {
-    const all = Object.values(gameState.players);
-    all.forEach(p => {
-      if (!p.isBot || p.hp <= 0) return;
-      if (p.cooldown > 0) p.cooldown--;
-      const targets = all.filter(e => e.hp > 0 && e.team !== p.team);
-      if (targets.length === 0) return;
-      const t = targets.at(0), ang = Math.atan2(-(t.x - p.x), -(t.z - p.z)), dist = Math.hypot(t.x - p.x, t.z - p.z);
-      p.yaw = ang;
-      if (dist > 8) {
-        const bx = p.x - Math.sin(ang) * 0.08, bz = p.z - Math.cos(ang) * 0.08;
-        if (!isBlocked3D(bx, p.z)) p.x = bx;
-        if (!isBlocked3D(p.x, bz)) p.z = bz;
-      }
-      if (dist < 24 && p.cooldown <= 0) { hostFireBullet(p, 22); p.cooldown = 55; }
-    });
-
-    for (let i = gameState.bullets.length - 1; i >= 0; i--) {
-      const b = gameState.bullets[i];
-      b.x += b.vx; b.z += b.vz;
-      if (isBlocked3D(b.x, b.z)) { gameState.bullets.splice(i, 1); continue; }
-      for (const p of all) {
-        if (p.hp > 0 && p.team !== b.team && Math.hypot(b.x - p.x, b.z - p.z) < 1.1) {
-          p.hp = Math.max(0, p.hp - b.dmg);
-          gameState.bullets.splice(i, 1);
-          break;
+    if (gameState.phase === "PREP") {
+      prepClockTick++;
+      if (prepClockTick >= 60) {
+        prepClockTick = 0;
+        gameState.prepTimer--;
+        Object.values(gameState.players).forEach(p => {
+          if (p.isBot && p.team === "DEF" && Math.random() < 0.35) hostUseAbility(p);
+        });
+        if (gameState.prepTimer <= 0) {
+          gameState.phase = "ACTION";
+          dronePos.active = false;
         }
       }
-    }
+      Object.values(clientConns).forEach(c => c.send({ type: "state", state: gameState }));
+      updateHUD3D();
+    } else {
+      const all = Object.values(gameState.players);
+      all.forEach(p => {
+        if (!p.isBot || p.hp <= 0) return;
+        if (p.cooldown > 0) p.cooldown--;
+        const targets = all.filter(e => e.hp > 0 && e.team !== p.team);
+        if (targets.length === 0) return;
+        const t = targets.at(0), ang = Math.atan2(-(t.x - p.x), -(t.z - p.z)), dist = Math.hypot(t.x - p.x, t.z - p.z);
+        p.yaw = ang;
+        if (dist > 8) {
+          const bx = p.x - Math.sin(ang) * 0.08, bz = p.z - Math.cos(ang) * 0.08;
+          if (!isBlocked3D(bx, p.z)) p.x = bx;
+          if (!isBlocked3D(p.x, bz)) p.z = bz;
+        }
+        if (dist < 24 && p.cooldown <= 0) { hostFireBullet(p, 22); p.cooldown = 55; }
+      });
 
-    const aATK = all.filter(p => p.team === "ATK" && p.hp > 0).length;
-    const aDEF = all.filter(p => p.team === "DEF" && p.hp > 0).length;
-    if (aATK === 0 || aDEF === 0) {
-      return handleRoundEnd(aATK > 0 ? "ATK" : "DEF");
+      for (let i = gameState.bullets.length - 1; i >= 0; i--) {
+        const b = gameState.bullets[i];
+        b.x += b.vx; b.z += b.vz;
+        if (isBlocked3D(b.x, b.z)) { gameState.bullets.splice(i, 1); continue; }
+        for (const p of all) {
+          if (p.hp > 0 && p.team !== b.team && Math.hypot(b.x - p.x, b.z - p.z) < 1.1) {
+            p.hp = Math.max(0, p.hp - b.dmg);
+            gameState.bullets.splice(i, 1);
+            break;
+          }
+        }
+      }
+
+      const aATK = all.filter(p => p.team === "ATK" && p.hp > 0).length;
+      const aDEF = all.filter(p => p.team === "DEF" && p.hp > 0).length;
+      if (aATK === 0 || aDEF === 0) return handleRoundEnd(aATK > 0 ? "ATK" : "DEF");
+      Object.values(clientConns).forEach(c => c.send({ type: "state", state: gameState }));
+      updateHUD3D();
     }
-    Object.values(clientConns).forEach(c => c.send({ type: "state", state: gameState }));
-    updateHUD3D();
+  } else if (gameState.phase === "ACTION" && dronePos.active) {
+    dronePos.active = false;
   }
 
   if (me) renderFallback3D(me, Object.values(gameState.players));
 }
 
-function finishMatch3D(winnerTeam) {
-  gameState.started = false;
-  const me = gameState.players[myId];
-  const won = me && me.team === winnerTeam;
-  const earnedRenown = won ? 200 : 75;
-  renown += earnedRenown;
-  localStorage.setItem("siege_renown", renown);
-
-  let mmrMsg = `${matchType} (Rank Unchanged)`;
-  if (matchType === "RANKED") {
-    myMMR = Math.max(100, myMMR + (won ? 35 : -25));
-    localStorage.setItem("siege_lan_mmr", myMMR);
-    mmrMsg = `${won ? "+35" : "-25"} MMR -> ${getRankLabel(myMMR)}`;
-  }
-  alert(`MATCH OVER! ${winnerTeam} WINS (${scoreATK}-${scoreDEF})\n+${earnedRenown} RENOWN\n${mmrMsg}`);
-  location.reload();
-}
-
 window.addEventListener("DOMContentLoaded", () => {
-  document.getElementById("btn-ads").addEventListener("touchstart", (e) => {
-    e.preventDefault();
-    setADSState(!isADS);
-  });
-
+  document.getElementById("btn-ads").addEventListener("touchstart", (e) => { e.preventDefault(); if (!dronePos.active) setADSState(!isADS); });
   document.getElementById("btn-swap").addEventListener("touchstart", (e) => {
     e.preventDefault();
+    if (dronePos.active) return;
     if (fireInterval) { clearInterval(fireInterval); fireInterval = null; }
     activeGunSlot = activeGunSlot === "primary" ? "secondary" : "primary";
     const gun = getEquippedWeapon(getOperatorById(matchOpId));
-    myAmmo = gun.mag;
-    myReserve = gun.reserve;
-    setADSState(false);
-    document.getElementById("weapon-model").classList.toggle("pistol", activeGunSlot === "secondary");
-    updateHUD3D();
+    myAmmo = gun.mag; myReserve = gun.reserve; setADSState(false); updateHUD3D();
   });
-
   document.getElementById("btn-reload").addEventListener("touchstart", (e) => {
     e.preventDefault();
+    if (dronePos.active) return;
     const gun = getEquippedWeapon(getOperatorById(matchOpId));
     const needed = gun.mag - myAmmo;
     if (needed <= 0 || myReserve <= 0) return;
     const load = Math.min(needed, myReserve);
-    myAmmo += load;
-    myReserve -= load;
-    updateHUD3D();
+    myAmmo += load; myReserve -= load; updateHUD3D();
   });
-
   document.getElementById("btn-ability").addEventListener("touchstart", (e) => {
     e.preventDefault();
-    if (!abilityReady) return;
-    abilityReady = false;
     sendPlayerSync(false, true, 0);
     updateHUD3D();
   });
@@ -221,6 +153,7 @@ window.addEventListener("DOMContentLoaded", () => {
   const fireBtn = document.getElementById("btn-fire");
   fireBtn.addEventListener("touchstart", (e) => {
     e.preventDefault();
+    if (gameState.phase !== "ACTION" || dronePos.active) return;
     const gun = getEquippedWeapon(getOperatorById(matchOpId));
     triggerSingleShot();
     if (gun.mode === "AUTO") {
@@ -228,9 +161,7 @@ window.addEventListener("DOMContentLoaded", () => {
       fireInterval = setInterval(triggerSingleShot, gun.rate || 105);
     }
   });
-  fireBtn.addEventListener("touchend", () => {
-    if (fireInterval) { clearInterval(fireInterval); fireInterval = null; }
-  });
+  fireBtn.addEventListener("touchend", () => { if (fireInterval) { clearInterval(fireInterval); fireInterval = null; } });
 });
 
 function loop3D() { step3D(); requestAnimationFrame(loop3D); }
