@@ -100,7 +100,6 @@ function handleRoundEnd(roundWinner) {
     return finishMatch3D(matchWinner);
   }
 
-  // Switch Sides (Attacker <-> Defender) for Next Round
   roundNum++;
   Object.values(partyPlayers).forEach(p => {
     p.team = p.team === "ATK" ? "DEF" : "ATK";
@@ -119,10 +118,6 @@ function step3D() {
     if (!isBlocked3D(nx, me.z)) me.x = nx;
     if (!isBlocked3D(me.x, nz)) me.z = nz;
     me.yaw = yaw;
-    if (camera) {
-      camera.position.set(me.x, 1.7, me.z);
-      camera.rotation.set(0, yaw, 0, "YXZ");
-    }
     if (!isHost && hostConn) hostConn.send({ type: "input", x: me.x, z: me.z, yaw, fire: false, ability: false });
   }
 
@@ -165,23 +160,7 @@ function step3D() {
     updateHUD3D();
   }
 
-  if (!useFallback3D && scene) {
-    Object.values(gameState.players).forEach(p => {
-      if (p.id === myId) return;
-      if (!playerMeshes[p.id]) {
-        const mesh = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.5, 0.5, 1.8, 12),
-          new THREE.MeshStandardMaterial({ color: p.team === "ATK" ? 0x38bdf8 : 0xf97316 })
-        );
-        scene.add(mesh); playerMeshes[p.id] = mesh;
-      }
-      playerMeshes[p.id].visible = p.hp > 0;
-      playerMeshes[p.id].position.set(p.x, 0.9, p.z);
-    });
-  }
-
-  if (useFallback3D && me) renderFallback3D(me, Object.values(gameState.players));
-  else if (renderer && scene && camera) renderer.render(scene, camera);
+  if (me) renderFallback3D(me, Object.values(gameState.players));
 }
 
 function finishMatch3D(winnerTeam) {
