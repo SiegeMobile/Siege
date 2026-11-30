@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Siege Mobile LAN</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=3" />
   <script src="https://unpkg.com"></script>
 </head>
 <body>
@@ -15,7 +15,6 @@
 
       <input type="text" id="player-name" placeholder="Enter Callsign" maxlength="12" />
 
-      <!-- SEPARATE MODE BUTTONS -->
       <div class="mode-grid">
         <button id="btn-bots" class="btn-green">VS BOTS (1v1)</button>
         <button id="btn-1v1-ranked" class="btn-orange">1v1 RANKED</button>
@@ -24,13 +23,11 @@
         <button id="btn-3v3" class="btn-blue">3v3 PARTY</button>
       </div>
 
-      <!-- ALWAYS VISIBLE JOIN BOX -->
       <div class="join-section">
         <input type="text" id="join-code" placeholder="ENTER 4-LETTER CODE" maxlength="4" />
         <button id="btn-join" class="btn-join">JOIN</button>
       </div>
 
-      <!-- ACTIVE PARTY ROSTER -->
       <div id="party-panel" class="hidden">
         <div class="code-display">
           <span id="lobby-mode-tag">1v1 RANKED</span> | CODE: <span id="room-code">----</span>
@@ -42,7 +39,6 @@
     </div>
   </div>
 
-  <!-- IN-GAME HUD -->
   <div id="hud" class="hidden">
     <span id="hud-left">ATK | HP: 100</span>
     <span id="hud-center">1v1 RANKED</span>
@@ -51,7 +47,6 @@
 
   <canvas id="gameCanvas"></canvas>
 
-  <!-- MOBILE CONTROLS -->
   <div id="controls" class="hidden">
     <div id="joystick-zone"><div id="joystick-stick"></div></div>
     <div id="action-buttons">
@@ -61,9 +56,9 @@
     </div>
   </div>
 
-  <script src="map.js"></script>
-  <script src="network.js"></script>
-  <script src="combat.js"></script>
-  <script src="game.js"></script>
+  <script src="map.js?v=3"></script>
+  <script src="network.js?v=3"></script>
+  <script src="combat.js?v=3"></script>
+  <script src="game.js?v=3"></script>
 </body>
 </html>
