@@ -1,7 +1,7 @@
-const TILE_3D = 4;
+var TILE_3D = 4;
 
-// 0: Floor | 1: Concrete Wall | 2: Soft Breach Wall | 3: Cover Crate | 4: Bomb Site
-const MAPS_3D = {
+// 0: Floor | 1: Reinforced Concrete | 2: Wooden Door Barricade (Drone can pass underneath!) | 3: Cover Crate | 4: Bomb Site
+var MAPS_3D = {
   OREGON: {
     grid: [
       "1111111111111111",
@@ -69,8 +69,8 @@ const MAPS_3D = {
   }
 };
 
-let ACTIVE_MAP_NAME = "OREGON";
-let LEVEL_GRID = [];
+var ACTIVE_MAP_NAME = "OREGON";
+var LEVEL_GRID = [];
 
 function getMapData(mapName) {
   return MAPS_3D[mapName] || MAPS_3D.OREGON;
@@ -82,10 +82,12 @@ function loadMapGrid(mapName) {
 }
 loadMapGrid("OREGON");
 
-function isBlocked3D(x, z) {
+function isBlocked3D(x, z, isDrone) {
   const c = Math.floor(x / TILE_3D);
   const r = Math.floor(z / TILE_3D);
   if (!LEVEL_GRID[r]) return true;
   const t = LEVEL_GRID[r][c];
+  // Drones roll right under wooden door barricades (t === 2)!
+  if (isDrone && t === 2) return false;
   return t === 1 || t === 2 || t === 3;
 }
