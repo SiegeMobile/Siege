@@ -1,4 +1,5 @@
-var fbCanvas = null, fbCtx = null;
+var scene = null, camera = null, renderer = null, gunRig = null;
+var wallMeshes = {}, playerMeshes = {};
 var joyVec = { x: 0, z: 0 }, yaw = 0, lastTouchX = null;
 var myAmmo = 30, myReserve = 150, abilityReady = true, isADS = false;
 var dronePos = { x: 6, z: 6, active: false };
@@ -7,155 +8,180 @@ var bombSpotted = false;
 function build3DMap(mapName) {
   initSiegeTextures();
   loadMapGrid(mapName);
+  wallMeshes = {};
+  playerMeshes = {};
+
   const container = document.getElementById("game3d");
   container.innerHTML = "";
-  fbCanvas = document.createElement("canvas");
-  fbCanvas.width = window.innerWidth;
-  fbCanvas.height = window.innerHeight;
-  container.appendChild(fbCanvas);
-  fbCtx = fbCanvas.getContext("2d");
-  fbCtx.imageSmoothingEnabled = false;
+
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b1120);
+  scene.fog = new THREE.FogExp2(0x0b1120, 0.022);
+
+  camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 100);
+  scene.add(camera);
+  gunRig = build3DGunModel(camera);
+
+  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  container.appendChild(renderer.domElement);
+
+  // Realistic 3-Point Tactical Lighting
+  scene.add(new THREE.HemisphereLight(0xf1f5f9, 0x1e293b, 0.9));
+  const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+  dirLight.position.set(25, 45, 15);
+  scene.add(dirLight);
+
+  // Textured Floor & Ceiling
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(64, 32), MAT_CACHE.floor);
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.set(32, 0, 16);
+  scene.add(floor);
+
+  const ceiling = new THREE.Mesh(
+    new THREE.PlaneGeometry(64, 32),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 })
+  );
+  ceiling.rotation.x = Math.PI / 2;
+  ceiling.position.set(32, 3.8, 16);
+  scene.add(ceiling);
+
+  const wallGeo = new THREE.BoxGeometry(TILE_3D, 3.8, TILE_3D);
+  // Wooden barricade leaves a 0.55m physical gap at the bottom so drones roll underneath!
+  const barricadeGeo = new THREE.BoxGeometry(TILE_3D, 3.25, TILE_3D * 0.28);
+  const coverGeo = new THREE.BoxGeometry(TILE_3D * 0.85, 1.35, TILE_3D * 0.85);
+
+  for (let r = 0; r < LEVEL_GRID.length; r++) {
+    for (let c = 0; c < LEVEL_GRID[r].length; c++) {
+      const t = LEVEL_GRID[r][c];
+      const x = c * TILE_3D + TILE_3D / 2, z = r * TILE_3D + TILE_3D / 2;
+      if (t === 1) {
+        const m = new THREE.Mesh(wallGeo, MAT_CACHE.wall);
+        m.position.set(x, 1.9, z);
+        scene.add(m);
+        wallMeshes[`${r}_${c}`] = m;
+      } else if (t === 2) {
+        const m = new THREE.Mesh(barricadeGeo, MAT_CACHE.barricade);
+        m.position.set(x, 2.175, z); // Raised 0.55m off the floor!
+        scene.add(m);
+        wallMeshes[`${r}_${c}`] = m;
+      } else if (t === 3) {
+        const m = new THREE.Mesh(coverGeo, MAT_CACHE.cover);
+        m.position.set(x, 0.675, z);
+        scene.add(m);
+      } else if (t === 4) {
+        const bombGroup = new THREE.Group();
+        const c1 = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 1.4, 16), MAT_CACHE.bomb);
+        c1.position.set(-0.5, 0.7, 0);
+        const c2 = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 1.4, 16), MAT_CACHE.bomb);
+        c2.position.set(0.5, 0.7, 0);
+        const siteLight = new THREE.PointLight(0xeab308, 1.5, 10);
+        siteLight.position.set(0, 1.8, 0);
+        bombGroup.add(c1, c2, siteLight);
+        bombGroup.position.set(x, 0, z);
+        scene.add(bombGroup);
+      }
+    }
+  }
 }
 
 function setWallTile(r, c, val) {
-  if (LEVEL_GRID[r] && LEVEL_GRID[r][c] !== undefined) {
-    LEVEL_GRID[r][c] = val;
+  if (!LEVEL_GRID[r] || LEVEL_GRID[r][c] === undefined) return;
+  LEVEL_GRID[r][c] = val;
+  const key = `${r}_${c}`;
+  if (wallMeshes[key]) {
+    scene.remove(wallMeshes[key]);
+    delete wallMeshes[key];
+  }
+  if (val === 2 && scene) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(TILE_3D, 3.25, TILE_3D * 0.28), MAT_CACHE.barricade);
+    m.position.set(c * TILE_3D + TILE_3D / 2, 2.175, r * TILE_3D + TILE_3D / 2);
+    scene.add(m);
+    wallMeshes[key] = m;
   }
 }
 
 function setADSState(active) {
   isADS = active;
+  if (camera) {
+    camera.fov = isADS ? (75 / (selectedScopeZoom || 1.5)) : 75;
+    camera.updateProjectionMatrix();
+  }
   document.getElementById("scope-overlay").classList.toggle("hidden", !isADS || selectedScopeZoom <= 1.0);
 }
 
 function renderFallback3D(me, allPlayers) {
-  if (!fbCtx || !fbCanvas) return;
-  if (fbCanvas.width !== window.innerWidth || fbCanvas.height !== window.innerHeight) {
-    fbCanvas.width = window.innerWidth;
-    fbCanvas.height = window.innerHeight;
-    fbCtx.imageSmoothingEnabled = false;
-  }
-
-  const w = fbCanvas.width, h = fbCanvas.height;
+  if (!renderer || !scene || !camera) return;
   const viewOrigin = dronePos.active ? dronePos : me;
-  const eyeH = dronePos.active ? 0.35 : 0.5;
+  const eyeY = dronePos.active ? 0.28 : 1.65;
 
-  // Ceiling & Floor
-  const ceilGrad = fbCtx.createLinearGradient(0, 0, 0, h * eyeH);
-  ceilGrad.addColorStop(0, "#020617");
-  ceilGrad.addColorStop(1, "#1e293b");
-  fbCtx.fillStyle = ceilGrad;
-  fbCtx.fillRect(0, 0, w, h * eyeH);
-
-  const floorGrad = fbCtx.createLinearGradient(0, h * eyeH, 0, h);
-  floorGrad.addColorStop(0, "#0f172a");
-  floorGrad.addColorStop(1, "#334155");
-  fbCtx.fillStyle = floorGrad;
-  fbCtx.fillRect(0, h * eyeH, w, h * (1 - eyeH));
-
-  const zoom = (isADS && !dronePos.active) ? (selectedScopeZoom || 1.5) : 1.0;
-  const fov = (Math.PI / 2.4) / zoom;
-  const rays = 320, sliceW = w / rays;
-  const zBuffer = new Array(rays);
-
-  for (let i = 0; i < rays; i++) {
-    const rayAng = yaw + fov / 2 - (i / rays) * fov;
-    const dx = -Math.sin(rayAng), dz = -Math.cos(rayAng);
-    let dist = 0, hits = [];
-
-    // Multi-layer raycast so you can see behind wooden barricades (t===2) and low cover (t===3,4)
-    while (dist < 50) {
-      dist += 0.14;
-      const hx = viewOrigin.x + dx * dist;
-      const hz = viewOrigin.z + dz * dist;
-      const c = Math.floor(hx / TILE_3D);
-      const r = Math.floor(hz / TILE_3D);
-      if (!LEVEL_GRID[r]) { hits.push({ t: 1, dist, hx, hz }); break; }
-      const t = LEVEL_GRID[r][c];
-      if (t === 1) { hits.push({ t, dist, hx, hz }); break; }
-      if (t === 2 || t === 3 || t === 4) {
-        if (t === 4 && dronePos.active && !bombSpotted && dist < 18) {
-          bombSpotted = true;
-          renown += 50;
-          localStorage.setItem("siege_renown", renown);
+  // Check if Drone spots the Bomb Objective
+  if (dronePos.active && !bombSpotted) {
+    for (let r = 0; r < LEVEL_GRID.length; r++) {
+      for (let c = 0; c < LEVEL_GRID[r].length; c++) {
+        if (LEVEL_GRID[r][c] === 4) {
+          const bx = c * TILE_3D + 2, bz = r * TILE_3D + 2;
+          if (Math.hypot(bx - dronePos.x, bz - dronePos.z) < 10) {
+            bombSpotted = true;
+            renown += 50;
+            localStorage.setItem("siege_renown", renown);
+          }
         }
-        const last = hits.at(-1);
-        if (!last || last.t !== t) hits.push({ t, dist, hx, hz });
       }
-    }
-
-    zBuffer[i] = hits.length > 0 ? hits.at(0).dist * Math.cos(rayAng - yaw) : 50;
-
-    // Draw back-to-front so rooms behind barricades are visible under the door gap!
-    for (let k = hits.length - 1; k >= 0; k--) {
-      const seg = hits[k];
-      const perpDist = Math.max(0.35, seg.dist * Math.cos(rayAng - yaw));
-      const uX = (seg.hx % TILE_3D) / TILE_3D;
-      const uZ = (seg.hz % TILE_3D) / TILE_3D;
-      const isNS = Math.min(uX, 1 - uX) < Math.min(uZ, 1 - uZ);
-      const wallU = isNS ? uZ : uX;
-      const texX = Math.min(63, Math.floor(wallU * 64));
-      const wallH = Math.min(h * 1.6, (h * 2.4) / perpDist);
-      const topY = h * eyeH - wallH / 2;
-
-      const tex = TEX_CACHE[seg.t];
-      if (tex) {
-        fbCtx.drawImage(tex, texX, 0, 1, 64, i * sliceW, topY, sliceW + 1, wallH);
-      }
-      const shade = Math.min(0.75, (perpDist / 52) + (isNS ? 0.14 : 0));
-      fbCtx.fillStyle = `rgba(9, 13, 22, ${shade})`;
-      fbCtx.fillRect(i * sliceW, topY, sliceW + 1, wallH);
     }
   }
 
-  // 3D Tactical Operator Models
-  const others = allPlayers
-    .filter(p => p.id !== myId && p.hp > 0)
-    .map(p => ({ p, dist: Math.hypot(p.x - viewOrigin.x, p.z - viewOrigin.z) }))
-    .sort((a, b) => b.dist - a.dist);
+  camera.position.set(viewOrigin.x, eyeY, viewOrigin.z);
+  camera.rotation.set(0, yaw, 0, "YXZ");
 
-  others.forEach(({ p, dist }) => {
-    const vx = p.x - viewOrigin.x, vz = p.z - viewOrigin.z;
-    const targetAng = Math.atan2(-vx, -vz);
-    let diff = targetAng - yaw;
-    while (diff > Math.PI) diff -= Math.PI * 2;
-    while (diff < -Math.PI) diff += Math.PI * 2;
+  // Animate 3D Gun Viewmodel (Sway, Recoil, ADS Centering & Muzzle Flash)
+  if (gunRig) {
+    gunRig.group.visible = !dronePos.active;
+    const moving = Math.hypot(joyVec.x, joyVec.z) > 0.15;
+    if (moving) walkBobPhase += 0.22;
+    const bobX = moving ? Math.cos(walkBobPhase) * 0.012 : 0;
+    const bobY = moving ? Math.abs(Math.sin(walkBobPhase)) * 0.012 : 0;
+    recoilOffset *= 0.72;
 
-    if (Math.abs(diff) < fov * 0.6) {
-      const screenX = (0.5 - diff / fov) * w;
-      const rayIdx = Math.floor((screenX / w) * rays);
-      if (rayIdx >= 0 && rayIdx < rays && dist < zBuffer[rayIdx] + 1.5) {
-        const spriteH = Math.min(h * 0.85, (h * 1.8) / Math.max(0.5, dist));
-        const spriteW = spriteH * 0.46;
-        const topY = h * eyeH - spriteH / 2;
+    const targetX = isADS ? 0 : 0.24;
+    const targetY = isADS ? -0.145 : -0.22;
+    const targetZ = isADS ? -0.28 : -0.35;
+    gunRig.group.position.set(targetX + bobX, targetY - bobY, targetZ + recoilOffset * 0.08);
+    gunRig.group.rotation.x = recoilOffset * 0.15;
+    gunRig.optic.visible = selectedScopeZoom > 1.0 && activeGunSlot === "primary";
 
-        fbCtx.fillStyle = "#1e293b";
-        fbCtx.fillRect(screenX - spriteW * 0.35, topY + spriteH * 0.55, spriteW * 0.3, spriteH * 0.45);
-        fbCtx.fillRect(screenX + spriteW * 0.05, topY + spriteH * 0.55, spriteW * 0.3, spriteH * 0.45);
-
-        fbCtx.fillStyle = p.team === "ATK" ? "#0284c7" : "#ea580c";
-        fbCtx.fillRect(screenX - spriteW / 2, topY + spriteH * 0.22, spriteW, spriteH * 0.38);
-
-        fbCtx.fillStyle = "#0f172a";
-        fbCtx.fillRect(screenX - spriteW * 0.28, topY, spriteW * 0.56, spriteH * 0.22);
-        fbCtx.fillStyle = "#38bdf8";
-        fbCtx.fillRect(screenX - spriteW * 0.2, topY + spriteH * 0.07, spriteW * 0.4, spriteH * 0.06);
-
-        fbCtx.fillStyle = "#000";
-        fbCtx.fillRect(screenX - 26, topY - 14, 52, 6);
-        fbCtx.fillStyle = p.hp > 40 ? "#4ade80" : "#ef4444";
-        fbCtx.fillRect(screenX - 25, topY - 13, (p.hp / 100) * 50, 4);
-
-        fbCtx.fillStyle = "#ffffff";
-        fbCtx.font = "bold 11px sans-serif";
-        fbCtx.textAlign = "center";
-        fbCtx.fillText(p.name, screenX, topY - 18);
-      }
+    if (muzzleTimer > 0) {
+      muzzleTimer--;
+      gunRig.flash.visible = true;
+    } else {
+      gunRig.flash.visible = false;
     }
+  }
+
+  // Render 3D Articulated Operator Models
+  allPlayers.forEach(p => {
+    if (p.id === myId) return;
+    if (!playerMeshes[p.id]) {
+      const grp = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: p.team === "ATK" ? 0x0284c7 : 0xea580c, roughness: 0.5 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4 });
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.9, 0.38), bodyMat);
+      torso.position.y = 1.05;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 16), darkMat);
+      head.position.y = 1.72;
+      const legs = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.65, 0.32), darkMat);
+      legs.position.y = 0.325;
+      grp.add(torso, head, legs);
+      scene.add(grp);
+      playerMeshes[p.id] = grp;
+    }
+    playerMeshes[p.id].visible = p.hp > 0;
+    playerMeshes[p.id].position.set(p.x, 0, p.z);
+    playerMeshes[p.id].rotation.y = p.yaw || 0;
   });
 
-  drawFirstPersonGun(fbCtx, w, h, dronePos.active);
-  drawMinimap(fbCtx, viewOrigin, allPlayers, bombSpotted);
+  renderer.render(scene, camera);
 }
 
 window.addEventListener("DOMContentLoaded", () => {
@@ -191,7 +217,6 @@ window.addEventListener("DOMContentLoaded", () => {
       if (myAmmo > 0 && !dronePos.active) {
         recoilOffset = 1.0;
         muzzleTimer = 3;
-        spawnShellCasing(window.innerWidth * (isADS ? 0.5 : 0.67), window.innerHeight);
       }
     });
   }
