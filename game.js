@@ -3,256 +3,302 @@ const ctx = canvas.getContext("2d");
 
 function resizeCanvas() {
   canvas.width = window.innerWidth;
-  canvas.height = window.innerHeight - document.getElementById("hud").offsetHeight;
+  canvas.height = window.innerHeight - (document.getElementById("hud").offsetHeight || 0);
 }
 window.addEventListener("resize", resizeCanvas);
 resizeCanvas();
 
-// Game State
-const player = { x: 96, y: 120, radius: 14, speed: 2.6, angle: 0, hp: 100, charges: 2 };
-const drone = { x: 96, y: 150, radius: 8, speed: 3.8, active: true };
-const enemies = [
-  { x: 540, y: 120, radius: 14, hp: 100, angle: Math.PI, cooldown: 0 },
-  { x: 460, y: 270, radius: 14, hp: 100, angle: Math.PI, cooldown: 0 }
-];
-const bullets = [];
-let gameOver = false;
+let localDrone = { x: 0, y: 0, active: false };
+let joyVector = { x: 0, y: 0 };
 
-// Touch Joystick Input
+function handleHostData(peerId, data, team, slot) {
+  if (data.type === "join") {
+    partyPlayers[peerId] = { id: peerId, name: data.name, team, slot };
+    broadcastLobby();
+  } else if (data.type === "input" && gameState.started) {
+    const p = gameState.players[peerId];
+    if (p && p.hp > 0) {
+      p.joy = data.joy;
+      if (data.fire) spawnBullet(p);
+      if (data.gadget) useGadget(p);
+    }
+  }
+}
+
+document.getElementById("btn-start").addEventListener("click", () => {
+  if (!isHost) return;
+  resetMap();
+  gameState.started = true;
+  gameState.players = {};
+  gameState.bullets = [];
+
+  Object.values(partyPlayers).forEach(p => {
+    const spawn = SPAWNS[p.team][p.slot] || SPAWNS[p.team];
+    gameState.players[p.id] = {
+      id: p.id,
+      name: p.name,
+      team: p.team,
+      x: spawn.x,
+      y: spawn.y,
+      angle: p.team === "ATK" ? 0 : Math.PI,
+      hp: 100,
+      gadgets: 2,
+      joy: { x: 0, y: 0 }
+    };
+  });
+
+  Object.values(clientConns).forEach(c => c.send({ type: "start", state: gameState }));
+  startMatchClient(gameState);
+});
+
+function startMatchClient(initialState) {
+  resetMap();
+  gameState = initialState;
+  const me = gameState.players[myId];
+  localDrone = { x: me.x, y: me.y, active: false };
+
+  document.getElementById("lobby").classList.add("hidden");
+  document.getElementById("hud").classList.remove("hidden");
+  document.getElementById("controls").classList.remove("hidden");
+  document.getElementById("btn-gadget").textContent = me.team === "ATK" ? "BREACH" : "REINF";
+  resizeCanvas();
+  updateHUD();
+}
+
 const joyZone = document.getElementById("joystick-zone");
 const joyStick = document.getElementById("joystick-stick");
-let joyVector = { x: 0, y: 0 };
 
 joyZone.addEventListener("touchmove", (e) => {
   e.preventDefault();
   const rect = joyZone.getBoundingClientRect();
-  const touch = e.touches[0];
-  const centerX = rect.left + rect.width / 2;
-  const centerY = rect.top + rect.height / 2;
-  const maxDist = 40;
+  const touch = e.touches.item(0);
+  if (!touch) return;
 
-  let dx = touch.clientX - centerX;
-  let dy = touch.clientY - centerY;
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  let dx = touch.clientX - cx;
+  let dy = touch.clientY - cy;
   const dist = Math.hypot(dx, dy);
-
-  if (dist > maxDist) {
-    dx = (dx / dist) * maxDist;
-    dy = (dy / dist) * maxDist;
+  if (dist > 42) {
+    dx = (dx / dist) * 42;
+    dy = (dy / dist) * 42;
   }
 
   joyStick.style.transform = `translate(${dx}px, ${dy}px)`;
-  joyVector = { x: dx / maxDist, y: dy / maxDist };
+  joyVector = { x: dx / 42, y: dy / 42 };
+  sendInput(false, false);
 });
 
 joyZone.addEventListener("touchend", () => {
   joyStick.style.transform = "translate(0px, 0px)";
   joyVector = { x: 0, y: 0 };
+  sendInput(false, false);
 });
 
-// Action Buttons
 document.getElementById("btn-drone").addEventListener("touchstart", (e) => {
   e.preventDefault();
-  drone.active = !drone.active;
-  updateHUD();
+  const me = gameState.players[myId];
+  if (!me || me.team !== "ATK") return;
+  localDrone.active = !localDrone.active;
+  if (localDrone.active) {
+    localDrone.x = me.x;
+    localDrone.y = me.y;
+  }
 });
 
-document.getElementById("btn-breach").addEventListener("touchstart", (e) => {
+document.getElementById("btn-gadget").addEventListener("touchstart", (e) => {
   e.preventDefault();
-  if (drone.active || player.charges <= 0) return;
-
-  // Destroy adjacent soft wall (tile === 2)
-  const checkDist = 36;
-  const targetX = Math.floor((player.x + Math.cos(player.angle) * checkDist) / TILE_SIZE);
-  const targetY = Math.floor((player.y + Math.sin(player.angle) * checkDist) / TILE_SIZE);
-
-  if (LEVEL_MAP[targetY] && LEVEL_MAP[targetY][targetX] === 2) {
-    LEVEL_MAP[targetY][targetX] = 0;
-    player.charges--;
-    updateHUD();
-  }
+  if (!localDrone.active) sendInput(false, true);
 });
 
 document.getElementById("btn-fire").addEventListener("touchstart", (e) => {
   e.preventDefault();
-  if (drone.active || gameOver) return;
-  shoot(player.x, player.y, player.angle, "player");
+  if (!localDrone.active) sendInput(true, false);
 });
 
-function shoot(x, y, angle, owner) {
-  bullets.push({
-    x: x + Math.cos(angle) * 18,
-    y: y + Math.sin(angle) * 18,
-    vx: Math.cos(angle) * 8,
-    vy: Math.sin(angle) * 8,
-    owner
-  });
+function sendInput(fire, gadget) {
+  if (!gameState.started) return;
+  const activeJoy = localDrone.active ? { x: 0, y: 0 } : joyVector;
+  if (isHost) {
+    const p = gameState.players[myId];
+    if (p && p.hp > 0) {
+      p.joy = activeJoy;
+      if (fire) spawnBullet(p);
+      if (gadget) useGadget(p);
+    }
+  } else if (hostConn) {
+    hostConn.send({ type: "input", joy: activeJoy, fire, gadget });
+  }
 }
 
-function canMove(x, y, radius) {
-  const points = [
-    { x: x - radius, y: y - radius },
-    { x: x + radius, y: y - radius },
-    { x: x - radius, y: y + radius },
-    { x: x + radius, y: y + radius }
-  ];
-  for (const p of points) {
-    const col = Math.floor(p.x / TILE_SIZE);
-    const row = Math.floor(p.y / TILE_SIZE);
+function canMove(x, y, r = 14) {
+  const pts = [{ x: x - r, y: y - r }, { x: x + r, y: y - r }, { x: x - r, y: y + r }, { x: x + r, y: y + r }];
+  for (const pt of pts) {
+    const col = Math.floor(pt.x / TILE_SIZE);
+    const row = Math.floor(pt.y / TILE_SIZE);
     if (!LEVEL_MAP[row] || isSolid(LEVEL_MAP[row][col])) return false;
   }
   return true;
 }
 
-function updateHUD() {
-  document.getElementById("phase").textContent = drone.active
-    ? "MODE: DRONE RECON"
-    : "MODE: OPERATOR ASSAULT";
-  document.getElementById("status").textContent =
-    `HP: ${player.hp} | CHARGES: ${player.charges} | HOSTILES: ${enemies.length}`;
+function spawnBullet(p) {
+  gameState.bullets.push({
+    x: p.x + Math.cos(p.angle) * 18,
+    y: p.y + Math.sin(p.angle) * 18,
+    vx: Math.cos(p.angle) * 8.5,
+    vy: Math.sin(p.angle) * 8.5,
+    team: p.team
+  });
 }
 
-function update() {
-  if (gameOver) return;
+function useGadget(p) {
+  if (p.gadgets <= 0) return;
+  const c = Math.floor((p.x + Math.cos(p.angle) * 38) / TILE_SIZE);
+  const r = Math.floor((p.y + Math.sin(p.angle) * 38) / TILE_SIZE);
+  if (!LEVEL_MAP[r] || LEVEL_MAP[r][c] !== 2) return;
 
-  // Move active entity (Drone or Operator)
-  const activeUnit = drone.active ? drone : player;
-  if (Math.hypot(joyVector.x, joyVector.y) > 0.1) {
-    const nextX = activeUnit.x + joyVector.x * activeUnit.speed;
-    const nextY = activeUnit.y + joyVector.y * activeUnit.speed;
-    if (canMove(nextX, activeUnit.y, activeUnit.radius)) activeUnit.x = nextX;
-    if (canMove(activeUnit.x, nextY, activeUnit.radius)) activeUnit.y = nextY;
-    if (!drone.active) player.angle = Math.atan2(joyVector.y, joyVector.x);
-  }
+  const newVal = p.team === "ATK" ? 0 : 1;
+  LEVEL_MAP[r][c] = newVal;
+  p.gadgets--;
+  Object.values(clientConns).forEach(conn => conn.send({ type: "tile", r, c, val: newVal }));
+}
 
-  // Update Bullets
-  for (let i = bullets.length - 1; i >= 0; i--) {
-    const b = bullets[i];
+function hostTick() {
+  if (!isHost || !gameState.started) return;
+
+  Object.values(gameState.players).forEach(p => {
+    if (p.hp > 0 && Math.hypot(p.joy.x, p.joy.y) > 0.1) {
+      const nx = p.x + p.joy.x * 2.8;
+      const ny = p.y + p.joy.y * 2.8;
+      if (canMove(nx, p.y)) p.x = nx;
+      if (canMove(p.x, ny)) p.y = ny;
+      p.angle = Math.atan2(p.joy.y, p.joy.x);
+    }
+  });
+
+  for (let i = gameState.bullets.length - 1; i >= 0; i--) {
+    const b = gameState.bullets[i];
     b.x += b.vx;
     b.y += b.vy;
+    const c = Math.floor(b.x / TILE_SIZE);
+    const r = Math.floor(b.y / TILE_SIZE);
 
-    const col = Math.floor(b.x / TILE_SIZE);
-    const row = Math.floor(b.y / TILE_SIZE);
-    if (!LEVEL_MAP[row] || isSolid(LEVEL_MAP[row][col])) {
-      bullets.splice(i, 1);
+    if (!LEVEL_MAP[r] || isSolid(LEVEL_MAP[r][c])) {
+      gameState.bullets.splice(i, 1);
       continue;
     }
-
-    if (b.owner === "player") {
-      for (let j = enemies.length - 1; j >= 0; j--) {
-        if (Math.hypot(b.x - enemies[j].x, b.y - enemies[j].y) < enemies[j].radius) {
-          enemies[j].hp -= 35;
-          bullets.splice(i, 1);
-          if (enemies[j].hp <= 0) enemies.splice(j, 1);
-          updateHUD();
-          break;
-        }
-      }
-    } else if (Math.hypot(b.x - player.x, b.y - player.y) < player.radius) {
-      player.hp -= 20;
-      bullets.splice(i, 1);
-      updateHUD();
-      if (player.hp <= 0) {
-        gameOver = true;
-        alert("OPERATOR KIA - Refresh to retry");
+    for (const p of Object.values(gameState.players)) {
+      if (p.hp > 0 && p.team !== b.team && Math.hypot(b.x - p.x, b.y - p.y) < 15) {
+        p.hp = Math.max(0, p.hp - 34);
+        gameState.bullets.splice(i, 1);
+        break;
       }
     }
   }
 
-  // Simple Defender AI
-  for (const enemy of enemies) {
-    const dist = Math.hypot(player.x - enemy.x, player.y - enemy.y);
-    if (dist < 220 && !drone.active) {
-      enemy.angle = Math.atan2(player.y - enemy.y, player.x - enemy.x);
-      if (enemy.cooldown <= 0) {
-        shoot(enemy.x, enemy.y, enemy.angle, "enemy");
-        enemy.cooldown = 75;
-      }
-    }
-    if (enemy.cooldown > 0) enemy.cooldown--;
+  const aliveATK = Object.values(gameState.players).filter(p => p.team === "ATK" && p.hp > 0).length;
+  const aliveDEF = Object.values(gameState.players).filter(p => p.team === "DEF" && p.hp > 0).length;
+
+  if (aliveATK === 0 || aliveDEF === 0) {
+    const winner = aliveATK > 0 ? "ATK" : "DEF";
+    gameState.started = false;
+    Object.values(clientConns).forEach(c => c.send({ type: "gameover", winner }));
+    return finishMatch(winner);
   }
 
-  if (enemies.length === 0) {
-    gameOver = true;
-    alert("AREA SECURED - Attackers Win!");
-  }
+  Object.values(clientConns).forEach(c => c.send({ type: "state", state: gameState }));
+  updateHUD();
+}
+
+function finishMatch(winnerTeam) {
+  gameState.started = false;
+  const me = gameState.players[myId];
+  const won = me && me.team === winnerTeam;
+  myMMR = Math.max(100, myMMR + (won ? 35 : -25));
+  localStorage.setItem("siege_lan_mmr", myMMR);
+  alert(`${winnerTeam} WINS! ${won ? "+35 MMR" : "-25 MMR"}\nNew Rank: ${getRankLabel(myMMR)}`);
+  location.reload();
+}
+
+function updateHUD() {
+  const me = gameState.players[myId];
+  if (!me) return;
+  const aATK = Object.values(gameState.players).filter(p => p.team === "ATK" && p.hp > 0).length;
+  const aDEF = Object.values(gameState.players).filter(p => p.team === "DEF" && p.hp > 0).length;
+  document.getElementById("hud-left").textContent = `${me.team} | HP: ${me.hp}`;
+  document.getElementById("hud-center").textContent = `${selectedMode} RANKED`;
+  document.getElementById("hud-right").textContent = `GADGET: ${me.gadgets} | ${aATK}v${aDEF}`;
 }
 
 function draw() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (!gameState.started) return;
+  const me = gameState.players[myId];
+  if (!me) return;
 
-  // Camera follow active unit
-  const target = drone.active ? drone : player;
+  if (localDrone.active && Math.hypot(joyVector.x, joyVector.y) > 0.1) {
+    const dx = localDrone.x + joyVector.x * 4;
+    const dy = localDrone.y + joyVector.y * 4;
+    if (canMove(dx, localDrone.y, 8)) localDrone.x = dx;
+    if (canMove(localDrone.x, dy, 8)) localDrone.y = dy;
+  }
+
+  const cam = localDrone.active ? localDrone : me;
   ctx.save();
-  ctx.translate(canvas.width / 2 - target.x, canvas.height / 2 - target.y);
+  ctx.translate(canvas.width / 2 - cam.x, canvas.height / 2 - cam.y);
 
-  // Draw Map
   for (let r = 0; r < LEVEL_MAP.length; r++) {
     for (let c = 0; c < LEVEL_MAP[r].length; c++) {
       const tile = LEVEL_MAP[r][c];
-      const x = c * TILE_SIZE;
-      const y = r * TILE_SIZE;
-
-      ctx.fillStyle = "#1e242b";
-      if (tile === 1) ctx.fillStyle = "#475569"; // Reinforced wall
-      if (tile === 2) ctx.fillStyle = "#b45309"; // Soft destructible wall
-      if (tile === 3) ctx.fillStyle = "#eab308"; // Objective
-
-      ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
-      ctx.strokeStyle = "#111418";
-      ctx.strokeRect(x, y, TILE_SIZE, TILE_SIZE);
+      ctx.fillStyle = tile === 1 ? "#475569" : tile === 2 ? "#b45309" : tile === 3 ? "#eab308" : "#161b22";
+      ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+      ctx.strokeStyle = "#0d1117";
+      ctx.strokeRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE);
     }
   }
 
-  // Draw Enemies (only visible when close to drone or player)
-  for (const enemy of enemies) {
-    const dist = Math.hypot(target.x - enemy.x, target.y - enemy.y);
-    if (dist < 240) {
-      ctx.fillStyle = "#ef4444";
-      ctx.beginPath();
-      ctx.arc(enemy.x, enemy.y, enemy.radius, 0, Math.PI * 2);
-      ctx.fill();
-    }
+  Object.values(gameState.players).forEach(p => {
+    if (p.hp <= 0) return;
+    if (p.team !== me.team && Math.hypot(cam.x - p.x, cam.y - p.y) > 250) return;
+
+    ctx.fillStyle = p.team === "ATK" ? "#38bdf8" : "#f97316";
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 14, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.lineTo(p.x + Math.cos(p.angle) * 22, p.y + Math.sin(p.angle) * 22);
+    ctx.stroke();
+
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 11px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(p.name, p.x, p.y - 20);
+  });
+
+  if (localDrone.active) {
+    ctx.fillStyle = "#a3e635";
+    ctx.beginPath();
+    ctx.arc(localDrone.x, localDrone.y, 8, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  // Draw Operator
-  ctx.fillStyle = "#38bdf8";
-  ctx.beginPath();
-  ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Operator Sight Line
-  ctx.strokeStyle = "#bae6fd";
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(player.x, player.y);
-  ctx.lineTo(
-    player.x + Math.cos(player.angle) * 24,
-    player.y + Math.sin(player.angle) * 24
-  );
-  ctx.stroke();
-
-  // Draw Drone
-  ctx.fillStyle = "#a3e635";
-  ctx.beginPath();
-  ctx.arc(drone.x, drone.y, drone.radius, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Draw Bullets
   ctx.fillStyle = "#fde047";
-  for (const b of bullets) {
+  gameState.bullets.forEach(b => {
     ctx.beginPath();
     ctx.arc(b.x, b.y, 4, 0, Math.PI * 2);
     ctx.fill();
-  }
+  });
 
   ctx.restore();
 }
 
 function loop() {
-  update();
+  hostTick();
   draw();
   requestAnimationFrame(loop);
 }
-
-updateHUD();
 loop();
