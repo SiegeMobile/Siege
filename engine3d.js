@@ -1,7 +1,7 @@
 let scene, camera, renderer;
 let wallMeshes = {}, playerMeshes = {};
 let joyVec = { x: 0, z: 0 }, yaw = 0, lastTouchX = null;
-let myAmmo = 30, abilityReady = true;
+let myAmmo = 30, myReserve = 150, abilityReady = true, isADS = false;
 
 function initThree() {
   scene = new THREE.Scene();
@@ -71,28 +71,41 @@ function removeWallMesh(r, c) {
   if (wallMeshes[key]) { scene.remove(wallMeshes[key]); delete wallMeshes[key]; }
 }
 
-const joyZone = document.getElementById("joystick-zone");
-const joyStick = document.getElementById("joystick-stick");
-joyZone.addEventListener("touchmove", (e) => {
-  e.preventDefault();
-  const rect = joyZone.getBoundingClientRect();
-  const t = e.touches.item(0);
-  if (!t) return;
-  let dx = t.clientX - (rect.left + rect.width / 2), dy = t.clientY - (rect.top + rect.height / 2);
-  const d = Math.hypot(dx, dy);
-  if (d > 40) { dx = (dx / d) * 40; dy = (dy / d) * 40; }
-  joyStick.style.transform = `translate(${dx}px, ${dy}px)`;
-  joyVec = { x: dx / 40, z: dy / 40 };
-});
-joyZone.addEventListener("touchend", () => { joyStick.style.transform = "translate(0px,0px)"; joyVec = { x: 0, z: 0 }; });
+function setADSState(active) {
+  isADS = active;
+  if (camera) {
+    camera.fov = isADS ? (75 / (selectedScopeZoom || 1.5)) : 75;
+    camera.updateProjectionMatrix();
+  }
+  document.getElementById("weapon-model").classList.toggle("ads", isADS);
+  document.getElementById("scope-overlay").classList.toggle("hidden", !isADS || selectedScopeZoom <= 1.0);
+}
 
-const lookZone = document.getElementById("look-zone");
-lookZone.addEventListener("touchstart", (e) => { const t = e.changedTouches.item(0); if (t) lastTouchX = t.clientX; });
-lookZone.addEventListener("touchmove", (e) => {
-  e.preventDefault();
-  const t = e.changedTouches.item(0);
-  if (!t || lastTouchX === null) return;
-  yaw -= (t.clientX - lastTouchX) * 0.008;
-  lastTouchX = t.clientX;
+window.addEventListener("DOMContentLoaded", () => {
+  const joyZone = document.getElementById("joystick-zone");
+  const joyStick = document.getElementById("joystick-stick");
+  joyZone.addEventListener("touchmove", (e) => {
+    e.preventDefault();
+    const rect = joyZone.getBoundingClientRect();
+    const t = e.touches.item(0);
+    if (!t) return;
+    let dx = t.clientX - (rect.left + rect.width / 2), dy = t.clientY - (rect.top + rect.height / 2);
+    const d = Math.hypot(dx, dy);
+    if (d > 40) { dx = (dx / d) * 40; dy = (dy / d) * 40; }
+    joyStick.style.transform = `translate(${dx}px, ${dy}px)`;
+    joyVec = { x: dx / 40, z: dy / 40 };
+  });
+  joyZone.addEventListener("touchend", () => { joyStick.style.transform = "translate(0px,0px)"; joyVec = { x: 0, z: 0 }; });
+
+  const lookZone = document.getElementById("look-zone");
+  lookZone.addEventListener("touchstart", (e) => { const t = e.changedTouches.item(0); if (t) lastTouchX = t.clientX; });
+  lookZone.addEventListener("touchmove", (e) => {
+    e.preventDefault();
+    const t = e.changedTouches.item(0);
+    if (!t || lastTouchX === null) return;
+    const sens = isADS ? 0.0045 : 0.008;
+    yaw -= (t.clientX - lastTouchX) * sens;
+    lastTouchX = t.clientX;
+  });
+  lookZone.addEventListener("touchend", () => { lastTouchX = null; });
 });
-lookZone.addEventListener("touchend", () => { lastTouchX = null; });
