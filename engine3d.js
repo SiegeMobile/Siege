@@ -1,6 +1,8 @@
-let fbCanvas = null, fbCtx = null;
-let joyVec = { x: 0, z: 0 }, yaw = 0, lastTouchX = null;
-let myAmmo = 30, myReserve = 150, abilityReady = true, isADS = false;
+var fbCanvas = null, fbCtx = null;
+var joyVec = { x: 0, z: 0 }, yaw = 0, lastTouchX = null;
+var myAmmo = 30, myReserve = 150, abilityReady = true, isADS = false;
+var dronePos = { x: 6, z: 6, active: false };
+var bombSpotted = false;
 
 function build3DMap(mapName) {
   loadMapGrid(mapName);
@@ -11,12 +13,12 @@ function build3DMap(mapName) {
   fbCanvas.height = window.innerHeight;
   container.appendChild(fbCanvas);
   fbCtx = fbCanvas.getContext("2d");
-  const htmlGun = document.getElementById("weapon-model");
-  if (htmlGun) htmlGun.style.display = "none";
 }
 
-function removeWallMesh(r, c) {
-  if (LEVEL_GRID[r]) LEVEL_GRID[r][c] = 0;
+function setWallTile(r, c, val) {
+  if (LEVEL_GRID[r] && LEVEL_GRID[r][c] !== undefined) {
+    LEVEL_GRID[r][c] = val;
+  }
 }
 
 function setADSState(active) {
@@ -32,20 +34,23 @@ function renderFallback3D(me, allPlayers) {
   }
 
   const w = fbCanvas.width, h = fbCanvas.height;
+  const viewOrigin = dronePos.active ? dronePos : me;
+  const eyeH = dronePos.active ? 0.35 : 0.5;
 
-  const ceilGrad = fbCtx.createLinearGradient(0, 0, 0, h / 2);
+  // Shaded Ceiling & Floor
+  const ceilGrad = fbCtx.createLinearGradient(0, 0, 0, h * eyeH);
   ceilGrad.addColorStop(0, "#020617");
   ceilGrad.addColorStop(1, "#1e293b");
   fbCtx.fillStyle = ceilGrad;
-  fbCtx.fillRect(0, 0, w, h / 2);
+  fbCtx.fillRect(0, 0, w, h * eyeH);
 
-  const floorGrad = fbCtx.createLinearGradient(0, h / 2, 0, h);
+  const floorGrad = fbCtx.createLinearGradient(0, h * eyeH, 0, h);
   floorGrad.addColorStop(0, "#0f172a");
   floorGrad.addColorStop(1, "#334155");
   fbCtx.fillStyle = floorGrad;
-  fbCtx.fillRect(0, h / 2, w, h / 2);
+  fbCtx.fillRect(0, h * eyeH, w, h * (1 - eyeH));
 
-  const zoom = isADS ? (selectedScopeZoom || 1.5) : 1.0;
+  const zoom = (isADS && !dronePos.active) ? (selectedScopeZoom || 1.5) : 1.0;
   const fov = (Math.PI / 2.4) / zoom;
   const rays = 240, sliceW = w / rays;
   const zBuffer = new Array(rays);
@@ -57,13 +62,22 @@ function renderFallback3D(me, allPlayers) {
 
     while (dist < 55) {
       dist += 0.14;
-      hitX = me.x + dx * dist;
-      hitZ = me.z + dz * dist;
+      hitX = viewOrigin.x + dx * dist;
+      hitZ = viewOrigin.z + dz * dist;
       const c = Math.floor(hitX / TILE_3D);
       const r = Math.floor(hitZ / TILE_3D);
       if (!LEVEL_GRID[r]) { hit = 1; break; }
       const t = LEVEL_GRID[r][c];
-      if (t === 1 || t === 2 || t === 3 || t === 4) { hit = t; break; }
+      if (t === 1 || t === 2 || t === 3 || t === 4) {
+        hit = t;
+        // Drone spots the Bomb Objective!
+        if (t === 4 && dronePos.active && !bombSpotted && dist < 18) {
+          bombSpotted = true;
+          renown += 50;
+          localStorage.setItem("siege_renown", renown);
+        }
+        break;
+      }
     }
 
     const perpDist = Math.max(0.35, dist * Math.cos(rayAng - yaw));
@@ -78,18 +92,19 @@ function renderFallback3D(me, allPlayers) {
 
     const fullH = Math.min(h * 1.5, (h * 2.4) / perpDist);
     const drawH = (hit === 3 || hit === 4) ? fullH * 0.45 : fullH;
-    const drawY = (hit === 3 || hit === 4) ? (h / 2 + fullH * 0.05) : (h - drawH) / 2;
+    const drawY = (hit === 3 || hit === 4) ? (h * eyeH + fullH * 0.05) : (h * eyeH - drawH / 2);
 
     drawTexturedSlice(fbCtx, i * sliceW, drawY, sliceW, drawH, hit, wallU, sideShade, distShade);
   }
 
+  // Render 3D Operators
   const others = allPlayers
     .filter(p => p.id !== myId && p.hp > 0)
-    .map(p => ({ p, dist: Math.hypot(p.x - me.x, p.z - me.z) }))
+    .map(p => ({ p, dist: Math.hypot(p.x - viewOrigin.x, p.z - viewOrigin.z) }))
     .sort((a, b) => b.dist - a.dist);
 
   others.forEach(({ p, dist }) => {
-    const vx = p.x - me.x, vz = p.z - me.z;
+    const vx = p.x - viewOrigin.x, vz = p.z - viewOrigin.z;
     const targetAng = Math.atan2(-vx, -vz);
     let diff = targetAng - yaw;
     while (diff > Math.PI) diff -= Math.PI * 2;
@@ -101,7 +116,7 @@ function renderFallback3D(me, allPlayers) {
       if (rayIdx >= 0 && rayIdx < rays && dist < zBuffer[rayIdx]) {
         const spriteH = Math.min(h * 0.85, (h * 1.8) / Math.max(0.5, dist));
         const spriteW = spriteH * 0.46;
-        const topY = (h - spriteH) / 2;
+        const topY = (h * eyeH - spriteH / 2);
 
         fbCtx.fillStyle = "#1e293b";
         fbCtx.fillRect(screenX - spriteW * 0.35, topY + spriteH * 0.55, spriteW * 0.3, spriteH * 0.45);
@@ -128,8 +143,8 @@ function renderFallback3D(me, allPlayers) {
     }
   });
 
-  drawFirstPersonGun(fbCtx, w, h);
-  drawMinimap(fbCtx, me, allPlayers);
+  drawFirstPersonGun(fbCtx, w, h, dronePos.active);
+  drawMinimap(fbCtx, viewOrigin, allPlayers, bombSpotted);
 }
 
 window.addEventListener("DOMContentLoaded", () => {
@@ -162,7 +177,11 @@ window.addEventListener("DOMContentLoaded", () => {
   const fireBtn = document.getElementById("btn-fire");
   if (fireBtn) {
     fireBtn.addEventListener("touchstart", () => {
-      if (myAmmo > 0) { recoilOffset = 1.0; muzzleTimer = 3; }
+      if (myAmmo > 0 && !dronePos.active) {
+        recoilOffset = 1.0;
+        muzzleTimer = 3;
+        spawnShellCasing(window.innerWidth * (isADS ? 0.5 : 0.67), window.innerHeight);
+      }
     });
   }
 });
