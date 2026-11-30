@@ -9,7 +9,6 @@ function getRankLabel(mmr) {
   if (mmr < 2500) return `DIAMOND (${mmr} MMR)`;
   return `CHAMPION (${mmr} MMR)`;
 }
-document.getElementById("rank-badge").textContent = getRankLabel(myMMR);
 
 const PREFIX = "SIEGE3D26-";
 let peer = null, isHost = false, hostConn = null, clientConns = {};
@@ -17,14 +16,11 @@ let selectedMode = "1v1 RANKED", isFriendly = false, myId = "", myMapVote = "ORE
 let partyPlayers = {};
 let gameState = { started: false, map: "OREGON", players: {}, bullets: [] };
 
-document.querySelectorAll(".vote-btn").forEach(btn => btn.addEventListener("click", () => {
-  document.querySelectorAll(".vote-btn").forEach(b => b.classList.remove("active"));
-  btn.classList.add("active");
-  myMapVote = btn.dataset.map;
-  if (isHost && partyPlayers[myId]) { partyPlayers[myId].vote = myMapVote; broadcastLobby(); }
-  else if (hostConn) hostConn.send({ type: "vote", map: myMapVote });
-  else updateVoteCounts();
-}));
+function bindTap(id, fn) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener("click", fn);
+}
 
 function updateVoteCounts() {
   const counts = { OREGON: 0, CLUBHOUSE: 0, BORDER: 0 };
@@ -68,53 +64,6 @@ function hostRoom(modeLabel, friendly) {
   }));
 }
 
-document.getElementById("btn-bots").addEventListener("click", () => {
-  selectedMode = "VS BOTS"; isFriendly = true; isHost = true; myId = "PLAYER_LOCAL";
-  const mySide = Math.random() < 0.5 ? "ATK" : "DEF";
-  const botSide = mySide === "ATK" ? "DEF" : "ATK";
-  partyPlayers = {
-    [myId]: { id: myId, name: getCallsign(), team: mySide, slot: 0, opId: mySide === "ATK" ? "ASH" : "JAGER", vote: myMapVote, isBot: false },
-    "BOT_1": { id: "BOT_1", name: `BOT-${botSide}`, team: botSide, slot: 0, opId: botSide === "ATK" ? "ASH" : "JAGER", vote: myMapVote, isBot: true }
-  };
-  enterPrepPhase();
-});
-
-document.getElementById("btn-1v1-ranked").addEventListener("click", () => hostRoom("1v1 RANKED", false));
-document.getElementById("btn-1v1-friendly").addEventListener("click", () => hostRoom("1v1 FRIENDLY", true));
-document.getElementById("btn-2v2").addEventListener("click", () => hostRoom("2v2 PARTY", false));
-document.getElementById("btn-3v3").addEventListener("click", () => hostRoom("3v3 PARTY", false));
-
-document.getElementById("btn-join").addEventListener("click", () => {
-  const code = document.getElementById("join-code").value.trim().toUpperCase();
-  if (code.length !== 4) return alert("Enter a 4-letter Party Code.");
-  isHost = false;
-  if (peer) peer.destroy();
-  peer = new Peer();
-
-  peer.on("open", (id) => {
-    myId = id;
-    hostConn = peer.connect(PREFIX + code);
-    hostConn.on("open", () => {
-      document.getElementById("party-panel").classList.remove("hidden");
-      document.getElementById("room-code").textContent = code;
-      hostConn.send({ type: "join", name: getCallsign(), vote: myMapVote });
-    });
-    hostConn.on("data", (data) => {
-      if (data.type === "full") alert("Party is full!");
-      else if (data.type === "lobby") {
-        partyPlayers = data.players; selectedMode = data.mode; isFriendly = data.friendly;
-        document.getElementById("lobby-mode-tag").textContent = selectedMode; renderPartyList();
-      } else if (data.type === "prep") {
-        partyPlayers = data.players;
-        openPrepScreen(data.map);
-      } else if (data.type === "start") startMatch3DClient(data.state);
-      else if (data.type === "state") { gameState = data.state; updateHUD3D(); }
-      else if (data.type === "destroyWall") removeWallMesh(data.r, data.c);
-      else if (data.type === "gameover") finishMatch3D(data.winner);
-    });
-  });
-});
-
 function broadcastLobby() {
   renderPartyList();
   Object.values(clientConns).forEach(c => c.send({ type: "lobby", players: partyPlayers, mode: selectedMode, friendly: isFriendly }));
@@ -136,3 +85,62 @@ function fillEmptySlotsWithBots() {
     partyPlayers["BOT_" + count] = { id: "BOT_" + count, name: `BOT-${opId}`, team, slot: Math.floor(count / 2), opId, vote: myMapVote, isBot: true };
   }
 }
+
+window.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("rank-badge").textContent = getRankLabel(myMMR);
+
+  document.querySelectorAll(".vote-btn").forEach(btn => btn.addEventListener("click", () => {
+    document.querySelectorAll(".vote-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    myMapVote = btn.dataset.map;
+    if (isHost && partyPlayers[myId]) { partyPlayers[myId].vote = myMapVote; broadcastLobby(); }
+    else if (hostConn) hostConn.send({ type: "vote", map: myMapVote });
+    else updateVoteCounts();
+  }));
+
+  bindTap("btn-bots", () => {
+    selectedMode = "VS BOTS"; isFriendly = true; isHost = true; myId = "PLAYER_LOCAL";
+    const mySide = Math.random() < 0.5 ? "ATK" : "DEF";
+    const botSide = mySide === "ATK" ? "DEF" : "ATK";
+    partyPlayers = {
+      [myId]: { id: myId, name: getCallsign(), team: mySide, slot: 0, opId: mySide === "ATK" ? "ASH" : "JAGER", vote: myMapVote, isBot: false },
+      "BOT_1": { id: "BOT_1", name: `BOT-${botSide}`, team: botSide, slot: 0, opId: botSide === "ATK" ? "ASH" : "JAGER", vote: myMapVote, isBot: true }
+    };
+    enterPrepPhase();
+  });
+
+  bindTap("btn-1v1-ranked", () => hostRoom("1v1 RANKED", false));
+  bindTap("btn-1v1-friendly", () => hostRoom("1v1 FRIENDLY", true));
+  bindTap("btn-2v2", () => hostRoom("2v2 PARTY", false));
+  bindTap("btn-3v3", () => hostRoom("3v3 PARTY", false));
+
+  bindTap("btn-join", () => {
+    const code = document.getElementById("join-code").value.trim().toUpperCase();
+    if (code.length !== 4) return alert("Enter a 4-letter Party Code.");
+    isHost = false;
+    if (peer) peer.destroy();
+    peer = new Peer();
+
+    peer.on("open", (id) => {
+      myId = id;
+      hostConn = peer.connect(PREFIX + code);
+      hostConn.on("open", () => {
+        document.getElementById("party-panel").classList.remove("hidden");
+        document.getElementById("room-code").textContent = code;
+        hostConn.send({ type: "join", name: getCallsign(), vote: myMapVote });
+      });
+      hostConn.on("data", (data) => {
+        if (data.type === "full") alert("Party is full!");
+        else if (data.type === "lobby") {
+          partyPlayers = data.players; selectedMode = data.mode; isFriendly = data.friendly;
+          document.getElementById("lobby-mode-tag").textContent = selectedMode; renderPartyList();
+        } else if (data.type === "prep") {
+          partyPlayers = data.players; openPrepScreen(data.map);
+        } else if (data.type === "start") startMatch3DClient(data.state);
+        else if (data.type === "state") { gameState = data.state; updateHUD3D(); }
+        else if (data.type === "destroyWall") removeWallMesh(data.r, data.c);
+        else if (data.type === "gameover") finishMatch3D(data.winner);
+      });
+    });
+  });
+});
