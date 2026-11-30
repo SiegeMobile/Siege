@@ -13,7 +13,7 @@ let joyVector = { x: 0, y: 0 };
 
 function handleHostData(peerId, data, team, slot) {
   if (data.type === "join") {
-    partyPlayers[peerId] = { id: peerId, name: data.name, team, slot };
+    partyPlayers[peerId] = { id: peerId, name: data.name, team, slot, isBot: false };
     broadcastLobby();
   } else if (data.type === "input" && gameState.started) {
     const p = gameState.players[peerId];
@@ -27,23 +27,29 @@ function handleHostData(peerId, data, team, slot) {
 
 document.getElementById("btn-start").addEventListener("click", () => {
   if (!isHost) return;
+  if (typeof fillEmptySlotsWithBots === "function") {
+    fillEmptySlotsWithBots();
+  }
   resetMap();
   gameState.started = true;
   gameState.players = {};
   gameState.bullets = [];
 
   Object.values(partyPlayers).forEach(p => {
-    const spawn = SPAWNS[p.team][p.slot] || SPAWNS[p.team];
+    const teamSpawns = SPAWNS[p.team];
+    const spawn = teamSpawns[p.slot] || teamSpawns;
     gameState.players[p.id] = {
       id: p.id,
       name: p.name,
       team: p.team,
+      isBot: !!p.isBot,
       x: spawn.x,
       y: spawn.y,
       angle: p.team === "ATK" ? 0 : Math.PI,
       hp: 100,
       gadgets: 2,
-      joy: { x: 0, y: 0 }
+      joy: { x: 0, y: 0 },
+      cooldown: 30
     };
   });
 
@@ -132,7 +138,12 @@ function sendInput(fire, gadget) {
 }
 
 function canMove(x, y, r = 14) {
-  const pts = [{ x: x - r, y: y - r }, { x: x + r, y: y - r }, { x: x - r, y: y + r }, { x: x + r, y: y + r }];
+  const pts = [
+    { x: x - r, y: y - r },
+    { x: x + r, y: y - r },
+    { x: x - r, y: y + r },
+    { x: x + r, y: y + r }
+  ];
   for (const pt of pts) {
     const col = Math.floor(pt.x / TILE_SIZE);
     const row = Math.floor(pt.y / TILE_SIZE);
@@ -166,13 +177,49 @@ function useGadget(p) {
 function hostTick() {
   if (!isHost || !gameState.started) return;
 
-  Object.values(gameState.players).forEach(p => {
-    if (p.hp > 0 && Math.hypot(p.joy.x, p.joy.y) > 0.1) {
+  const allPlayers = Object.values(gameState.players);
+
+  allPlayers.forEach(p => {
+    if (p.hp <= 0) return;
+
+    if (p.isBot) {
+      if (p.cooldown > 0) p.cooldown--;
+      const enemies = allPlayers.filter(e => e.hp > 0 && e.team !== p.team);
+      if (enemies.length > 0) {
+        let target = enemies.at(0);
+        let minDist = Math.hypot(target.x - p.x, target.y - p.y);
+        enemies.forEach(e => {
+          const d = Math.hypot(e.x - p.x, e.y - p.y);
+          if (d < minDist) {
+            minDist = d;
+            target = e;
+          }
+        });
+
+        const angleToEnemy = Math.atan2(target.y - p.y, target.x - p.x);
+        p.angle = angleToEnemy;
+
+        if (minDist > 160) {
+          p.joy = { x: Math.cos(angleToEnemy) * 0.75, y: Math.sin(angleToEnemy) * 0.75 };
+        } else {
+          p.joy = { x: Math.cos(angleToEnemy + 1.5) * 0.5, y: Math.sin(angleToEnemy + 1.5) * 0.5 };
+        }
+
+        if (p.team === "ATK" && p.gadgets > 0) useGadget(p);
+
+        if (minDist < 260 && p.cooldown <= 0) {
+          spawnBullet(p);
+          p.cooldown = 55;
+        }
+      }
+    }
+
+    if (Math.hypot(p.joy.x, p.joy.y) > 0.1) {
       const nx = p.x + p.joy.x * 2.8;
       const ny = p.y + p.joy.y * 2.8;
       if (canMove(nx, p.y)) p.x = nx;
       if (canMove(p.x, ny)) p.y = ny;
-      p.angle = Math.atan2(p.joy.y, p.joy.x);
+      if (!p.isBot) p.angle = Math.atan2(p.joy.y, p.joy.x);
     }
   });
 
@@ -187,7 +234,7 @@ function hostTick() {
       gameState.bullets.splice(i, 1);
       continue;
     }
-    for (const p of Object.values(gameState.players)) {
+    for (const p of allPlayers) {
       if (p.hp > 0 && p.team !== b.team && Math.hypot(b.x - p.x, b.y - p.y) < 15) {
         p.hp = Math.max(0, p.hp - 34);
         gameState.bullets.splice(i, 1);
@@ -196,8 +243,8 @@ function hostTick() {
     }
   }
 
-  const aliveATK = Object.values(gameState.players).filter(p => p.team === "ATK" && p.hp > 0).length;
-  const aliveDEF = Object.values(gameState.players).filter(p => p.team === "DEF" && p.hp > 0).length;
+  const aliveATK = allPlayers.filter(p => p.team === "ATK" && p.hp > 0).length;
+  const aliveDEF = allPlayers.filter(p => p.team === "DEF" && p.hp > 0).length;
 
   if (aliveATK === 0 || aliveDEF === 0) {
     const winner = aliveATK > 0 ? "ATK" : "DEF";
@@ -256,49 +303,33 @@ function draw() {
       ctx.strokeRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE);
     }
   }
-
   Object.values(gameState.players).forEach(p => {
     if (p.hp <= 0) return;
     if (p.team !== me.team && Math.hypot(cam.x - p.x, cam.y - p.y) > 250) return;
-
-    ctx.fillStyle = p.team === "ATK" ? "#38bdf8" : "#f97316";
+ ctx.fillStyle = p.team === "ATK" ? "#38bdf8" : "#f97316";
     ctx.beginPath();
     ctx.arc(p.x, p.y, 14, 0, Math.PI * 2);
     ctx.fill();
-
     ctx.strokeStyle = "#fff";
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(p.x, p.y);
     ctx.lineTo(p.x + Math.cos(p.angle) * 22, p.y + Math.sin(p.angle) * 22);
     ctx.stroke();
-
-    ctx.fillStyle = "#fff";
-    ctx.font = "bold 11px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(p.name, p.x, p.y - 20);
-  });
-
-  if (localDrone.active) {
-    ctx.fillStyle = "#a3e635";
-    ctx.beginPath();
-    ctx.arc(localDrone.x, localDrone.y, 8, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  ctx.fillStyle = "#fde047";
-  gameState.bullets.forEach(b => {
-    ctx.beginPath();
-    ctx.arc(b.x, b.y, 4, 0, Math.PI * 2);
-    ctx.fill();
-  });
-
-  ctx.restore();
+ctx.fillStyle = "#fff";
+ctx.font = "bold 11px sans-serif";
+ctx.textAlign = "center";
+ctx.fillText(p.name, p.x, p.y - 20);
+});
+if (localDrone.active) {
+ctx.fillStyle = "#a3e635";
+ctx.beginPath();
+ctx.arc(localDrone.x, localDrone.y, 8, 0, Math.PI * 2);
+ctx.fill();
 }
-
-function loop() {
-  hostTick();
-  draw();
-  requestAnimationFrame(loop);
-}
-loop();
+ctx.fillStyle = "#fde047";
+gameState.bullets.forEach(b => {
+ctx.beginPath();
+ctx.arc(b.x, b.y, 4, 0, Math.PI * 2);
+ctx.fill();
+});
