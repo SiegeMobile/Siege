@@ -6,22 +6,54 @@ function getRankLabel(mmr) {
   if (mmr < 1600) return `SILVER (${mmr} MMR)`;
   if (mmr < 1800) return `GOLD (${mmr} MMR)`;
   if (mmr < 2000) return `PLATINUM (${mmr} MMR)`;
-  if (mmr < 2200) return `EMERALD (${mmr} MMR)`;
   if (mmr < 2500) return `DIAMOND (${mmr} MMR)`;
   return `CHAMPION (${mmr} MMR)`;
 }
-document.getElementById("rank-badge").textContent = `RANK: ${getRankLabel(myMMR)}`;
+document.getElementById("rank-badge").textContent = getRankLabel(myMMR);
 
-const PREFIX = "SIEGESCHOOL26-";
+const PREFIX = "SIEGE3D26-";
 let peer = null, isHost = false, hostConn = null, clientConns = {};
 let selectedMode = "1v1 RANKED", isFriendly = false, myId = "";
+let myMapVote = "OREGON";
 let partyPlayers = {};
-let gameState = { started: false, players: {}, bullets: [] };
+let gameState = { started: false, map: "OREGON", players: {}, bullets: [] };
+
+// Map Voting Buttons
+document.querySelectorAll(".vote-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".vote-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    myMapVote = btn.dataset.map;
+    if (isHost && partyPlayers[myId]) {
+      partyPlayers[myId].vote = myMapVote;
+      broadcastLobby();
+    } else if (hostConn) {
+      hostConn.send({ type: "vote", map: myMapVote });
+    } else {
+      updateVoteCounts();
+    }
+  });
+});
+
+function updateVoteCounts() {
+  const counts = { OREGON: 0, CLUBHOUSE: 0, BORDER: 0 };
+  const list = Object.values(partyPlayers);
+  if (list.length === 0) counts[myMapVote] = 1;
+  else list.forEach(p => { if (counts[p.vote] !== undefined) counts[p.vote]++; });
+
+  Object.keys(counts).forEach(m => {
+    const el = document.getElementById("v-" + m);
+    if (el) el.textContent = counts[m];
+  });
+
+  // Pick map with highest votes
+  let winner = myMapVote, max = -1;
+  Object.entries(counts).forEach(([m, c]) => { if (c > max) { max = c; winner = m; } });
+  return winner;
+}
 
 function getMaxPlayers() {
-  if (selectedMode.includes("2v2")) return 4;
-  if (selectedMode.includes("3v3")) return 6;
-  return 2;
+  return selectedMode.includes("2v2") ? 4 : selectedMode.includes("3v3") ? 6 : 2;
 }
 
 function getCallsign() {
@@ -32,8 +64,8 @@ function hostRoom(modeLabel, friendly) {
   selectedMode = modeLabel;
   isFriendly = friendly;
   isHost = true;
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ";
   let code = "";
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ";
   for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
 
   if (peer) peer.destroy();
@@ -41,12 +73,15 @@ function hostRoom(modeLabel, friendly) {
 
   peer.on("open", (id) => {
     myId = id;
-    partyPlayers = { [myId]: { id: myId, name: getCallsign(), team: "ATK", slot: 0, isBot: false } };
+    const op = getSelectedOperator();
+    partyPlayers = {
+      [myId]: { id: myId, name: getCallsign(), team: "ATK", slot: 0, opId: op.id, vote: myMapVote, isBot: false }
+    };
     document.getElementById("party-panel").classList.remove("hidden");
     document.getElementById("lobby-mode-tag").textContent = modeLabel;
     document.getElementById("room-code").textContent = code;
     document.getElementById("btn-start").classList.remove("hidden");
-    renderPartyList();
+    broadcastLobby();
   });
 
   peer.on("connection", (conn) => {
@@ -72,7 +107,10 @@ document.getElementById("btn-bots").addEventListener("click", () => {
   isFriendly = true;
   isHost = true;
   myId = "PLAYER_LOCAL";
-  partyPlayers = { [myId]: { id: myId, name: getCallsign(), team: "ATK", slot: 0, isBot: false } };
+  const op = getSelectedOperator();
+  partyPlayers = {
+    [myId]: { id: myId, name: getCallsign(), team: "ATK", slot: 0, opId: op.id, vote: myMapVote, isBot: false }
+  };
   fillEmptySlotsWithBots();
   document.getElementById("btn-start").click();
 });
@@ -93,11 +131,10 @@ document.getElementById("btn-join").addEventListener("click", () => {
   peer.on("open", (id) => {
     myId = id;
     hostConn = peer.connect(PREFIX + code);
-
     hostConn.on("open", () => {
       document.getElementById("party-panel").classList.remove("hidden");
       document.getElementById("room-code").textContent = code;
-      hostConn.send({ type: "join", name: getCallsign() });
+      hostConn.send({ type: "join", name: getCallsign(), opId: getSelectedOperator().id, vote: myMapVote });
     });
 
     hostConn.on("data", (data) => {
@@ -108,10 +145,10 @@ document.getElementById("btn-join").addEventListener("click", () => {
         isFriendly = data.friendly;
         document.getElementById("lobby-mode-tag").textContent = selectedMode;
         renderPartyList();
-      } else if (data.type === "start") startMatchClient(data.state);
-      else if (data.type === "state") { gameState = data.state; updateHUD(); }
-      else if (data.type === "tile") LEVEL_MAP[data.r][data.c] = data.val;
-      else if (data.type === "gameover") finishMatch(data.winner);
+      } else if (data.type === "start") startMatch3DClient(data.state);
+      else if (data.type === "state") { gameState = data.state; updateHUD3D(); }
+      else if (data.type === "destroyWall") removeWallMesh(data.r, data.c);
+      else if (data.type === "gameover") finishMatch3D(data.winner);
     });
   });
 });
@@ -124,25 +161,24 @@ function broadcastLobby() {
 }
 
 function renderPartyList() {
+  updateVoteCounts();
   const entries = Object.values(partyPlayers);
   document.getElementById("player-list").innerHTML =
-    entries.map(p => `<div>[${p.team}] <strong>${p.name}</strong></div>`).join("");
+    entries.map(p => `<div>[${p.team}] <strong>${p.name}</strong> (${p.opId})</div>`).join("");
   document.getElementById("lobby-status").textContent =
-    `${entries.length} / ${getMaxPlayers()} Players Ready (${selectedMode})`;
+    `${entries.length} / ${getMaxPlayers()} Ready (${selectedMode})`;
 }
 
 function fillEmptySlotsWithBots() {
   const max = getMaxPlayers();
-  const botNames = ["BOT-ASH", "BOT-JAGER", "BOT-SLEDGE", "BOT-MUTE", "BOT-THERMITE"];
+  const botOps = ["ASH", "JAGER", "THERMITE", "DOC", "VIGIL"];
   let idx = 0;
   while (Object.keys(partyPlayers).length < max) {
     const count = Object.keys(partyPlayers).length;
+    const opId = botOps[idx++ % botOps.length];
     partyPlayers["BOT_" + count] = {
-      id: "BOT_" + count,
-      name: botNames[idx++ % botNames.length],
-      team: count % 2 === 0 ? "ATK" : "DEF",
-      slot: Math.floor(count / 2),
-      isBot: true
+      id: "BOT_" + count, name: `BOT-${opId}`, team: count % 2 === 0 ? "ATK" : "DEF",
+      slot: Math.floor(count / 2), opId, vote: myMapVote, isBot: true
     };
   }
 }
