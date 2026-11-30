@@ -125,3 +125,32 @@ function renderPartyList() {
   document.getElementById("lobby-status").textContent =
     `${entries.length} / ${getMaxPlayers()} Players Ready (${selectedMode})`;
 }
+// --- PLAY VS BOTS (OFFLINE / INSTANT START) ---
+document.getElementById("btn-bots").addEventListener("click", () => {
+  isHost = true;
+  myId = "PLAYER_LOCAL";
+  partyPlayers = {};
+  partyPlayers[myId] = { id: myId, name: getCallsign(), team: "ATK", slot: 0, isBot: false };
+  fillEmptySlotsWithBots();
+  document.getElementById("btn-start").click();
+});
+
+function fillEmptySlotsWithBots() {
+  const max = getMaxPlayers();
+  const botNames = ["BOT-ASH", "BOT-JAGER", "BOT-SLEDGE", "BOT-MUTE", "BOT-THERMITE"];
+  let botIdx = 0;
+
+  while (Object.keys(partyPlayers).length < max) {
+    const count = Object.keys(partyPlayers).length;
+    const team = count % 2 === 0 ? "ATK" : "DEF";
+    const slot = Math.floor(count / 2);
+    const botId = "BOT_" + count;
+    partyPlayers[botId] = {
+      id: botId,
+      name: botNames[botIdx++ % botNames.length],
+      team,
+      slot,
+      isBot: true
+    };
+  }
+}
