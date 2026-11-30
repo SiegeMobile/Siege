@@ -3,18 +3,36 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Siege Mobile LAN</title>
-  <link rel="stylesheet" href="style.css?v=3" />
+  <title>Siege Mobile 3D</title>
+  <link rel="stylesheet" href="style.css?v=4" />
   <script src="https://unpkg.com"></script>
+  <script src="https://cloudflare.com"></script>
 </head>
 <body>
+  <!-- LOBBY SCREEN -->
   <div id="lobby">
     <div class="lobby-card">
-      <h1>SIEGE MOBILE</h1>
-      <div id="rank-badge">RANK: COPPER (1000 MMR)</div>
+      <h1>SIEGE MOBILE 3D</h1>
+      <div class="stats-bar">
+        <span id="rank-badge">COPPER (1000 MMR)</span>
+        <span id="renown-badge">RENOWN: 500</span>
+      </div>
 
       <input type="text" id="player-name" placeholder="Enter Callsign" maxlength="12" />
 
+      <!-- OPERATOR UNLOCK & LOADOUT SELECTOR -->
+      <div class="section-label">SELECT / UNLOCK OPERATOR</div>
+      <div id="operator-grid" class="op-grid"></div>
+
+      <!-- MAP VOTING -->
+      <div class="section-label">VOTE MAP</div>
+      <div class="vote-row">
+        <button class="vote-btn active" data-map="OREGON">OREGON <span id="v-OREGON">0</span></button>
+        <button class="vote-btn" data-map="CLUBHOUSE">CLUBHOUSE <span id="v-CLUBHOUSE">0</span></button>
+        <button class="vote-btn" data-map="BORDER">BORDER <span id="v-BORDER">0</span></button>
+      </div>
+
+      <!-- GAME MODES -->
       <div class="mode-grid">
         <button id="btn-bots" class="btn-green">VS BOTS (1v1)</button>
         <button id="btn-1v1-ranked" class="btn-orange">1v1 RANKED</button>
@@ -23,42 +41,55 @@
         <button id="btn-3v3" class="btn-blue">3v3 PARTY</button>
       </div>
 
+      <!-- JOIN PARTY CODE -->
       <div class="join-section">
-        <input type="text" id="join-code" placeholder="ENTER 4-LETTER CODE" maxlength="4" />
+        <input type="text" id="join-code" placeholder="4-LETTER CODE" maxlength="4" />
         <button id="btn-join" class="btn-join">JOIN</button>
       </div>
 
+      <!-- ACTIVE LOBBY PANEL -->
       <div id="party-panel" class="hidden">
         <div class="code-display">
           <span id="lobby-mode-tag">1v1 RANKED</span> | CODE: <span id="room-code">----</span>
         </div>
         <div id="player-list"></div>
-        <button id="btn-start" class="btn-orange hidden">START MATCH</button>
+        <button id="btn-start" class="btn-orange hidden">DEPLOY TO 3D MATCH</button>
         <p id="lobby-status">Waiting for players on school Wi-Fi...</p>
       </div>
     </div>
   </div>
 
+  <!-- 3D FIRST-PERSON HUD -->
   <div id="hud" class="hidden">
-    <span id="hud-left">ATK | HP: 100</span>
-    <span id="hud-center">1v1 RANKED</span>
-    <span id="hud-right">GADGET: 2 | 1v1</span>
+    <span id="hud-left">ASH | HP: 100</span>
+    <span id="hud-center">OREGON - 1v1</span>
+    <span id="hud-right">R4-C | AMMO: 30</span>
   </div>
 
-  <canvas id="gameCanvas"></canvas>
+  <!-- FIRST-PERSON CROSSHAIR & GUN VIEWMODEL -->
+  <div id="crosshair" class="hidden">+</div>
+  <div id="weapon-model" class="hidden">
+    <div id="gun-barrel"></div>
+    <div id="gun-body"></div>
+  </div>
 
+  <!-- 3D VIEWPORT -->
+  <div id="game3d"></div>
+
+  <!-- DUAL-THUMB MOBILE CONTROLS (LEFT MOVE, RIGHT LOOK) -->
   <div id="controls" class="hidden">
     <div id="joystick-zone"><div id="joystick-stick"></div></div>
+    <div id="look-zone">DRAG TO AIM</div>
     <div id="action-buttons">
-      <button id="btn-drone" class="action-btn">DRONE</button>
-      <button id="btn-gadget" class="action-btn">BREACH</button>
+      <button id="btn-ability" class="action-btn">ABILITY</button>
+      <button id="btn-reload" class="action-btn">RELOAD</button>
       <button id="btn-fire" class="action-btn fire">FIRE</button>
     </div>
   </div>
 
-  <script src="map.js?v=3"></script>
-  <script src="network.js?v=3"></script>
-  <script src="combat.js?v=3"></script>
-  <script src="game.js?v=3"></script>
+  <script src="operators.js?v=4"></script>
+  <script src="maps3d.js?v=4"></script>
+  <script src="network.js?v=4"></script>
+  <script src="game3d.js?v=4"></script>
 </body>
 </html>
