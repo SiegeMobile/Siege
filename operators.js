@@ -14,7 +14,7 @@ let unlockedOps = JSON.parse(localStorage.getItem("siege_unlocked_ops") || '["AS
 let selectedOpId = localStorage.getItem("siege_selected_op") || "ASH";
 
 function getSelectedOperator() {
-  return OPERATORS.find(o => o.id === selectedOpId) || OPERATORS;
+  return OPERATORS.find(o => o.id === selectedOpId) || OPERATORS.at(0);
 }
 
 function renderOperatorGrid() {
@@ -26,7 +26,7 @@ function renderOperatorGrid() {
     return `
       <div class="op-card ${active ? "selected" : ""} ${!unlocked ? "locked" : ""}" onclick="selectOrBuyOp('${op.id}')">
         <div class="op-name">${op.name}</div>
-        <div class="op-sub">${op.gun} • ${op.ability.split(" ")}</div>
+        <div class="op-sub">${op.gun} • ${op.ability.split(" ").at(0)}</div>
         <div class="op-cost">${unlocked ? (active ? "EQUIPPED" : "OWNED") : `🔒 ${op.cost} R`}</div>
       </div>
     `;
